@@ -9,7 +9,7 @@ from typing import Any
 
 from src.config import AppConfig
 from src.doc_parser import fallback_parse_pdf_quote
-from src.models import CitationItem, ExtractedQuote, RagAnswer
+from src.models import CitationItem, ExtractedQuote, RagAnswer, ReconSummary
 
 EXTRACTION_SYSTEM_PROMPT = """You are a strict financial and procurement data extraction assistant.
 Extract the vendor quotation or invoice into valid JSON matching the exact schema below.
@@ -255,3 +255,84 @@ class LLMClient:
             retrieved_chunks_count=len(retrieved_chunks),
             provider_used="deterministic_extractive_demo",
         )
+
+    def draft_business_memo(
+        self,
+        summary: ReconSummary,
+        memo_type: str = "vendor_rejection",
+    ) -> tuple[str, str]:
+        """Draft a grounded Hong Kong corporate email (Vendor Rejection or CFO Escalation Brief)."""
+        flagged = [f for f in summary.findings if f.severity in {"HIGH", "MEDIUM"}]
+        issues_payload = [
+            {
+                "finding_id": f.finding_id,
+                "severity": f.severity,
+                "item_code": f.item_code,
+                "rule_code": f.rule_code,
+                "quoted_hkd": f.quoted_amount,
+                "budget_hkd": f.budget_amount,
+                "variance_hkd": f.variance_amount,
+                "sop_clause": f.sop_clause_ref,
+                "detail": f.explanation,
+            }
+            for f in flagged
+        ]
+
+        if self._has_live_key():
+            audience = (
+                "the supplier / subcontractor requesting a revised compliant quotation"
+                if memo_type == "vendor_rejection"
+                else "the Hong Kong Finance Controller / CFO requesting formal exception review and sign-off"
+            )
+            system_prompt = (
+                "You are a Hong Kong Procurement & Finance Business Analyst drafting a concise, professional business email. "
+                "Use ONLY the verified HKD amounts, item codes, and SOP clauses provided. Never invent figures. "
+                'Return ONLY valid JSON: {"subject": "string", "body": "plain text email body"}'
+            )
+            user_prompt = (
+                f"Audience: {audience}\n"
+                f"Document: {summary.document_name} | PO: {summary.po_number} | Vendor: {summary.vendor_name}\n"
+                f"Total Quoted: HK${summary.total_quoted:,.2f} | Master PO Budget: HK${summary.total_budget:,.2f} | "
+                f"Total Variance: HK${summary.total_variance:+,.2f} ({summary.total_variance_pct:+.1f}%)\n"
+                f"Flagged Exceptions:\n{json.dumps(issues_payload, indent=2)}"
+            )
+            try:
+                payload, source_tag = self._call_json(system_prompt, user_prompt)
+                email_text = f"Subject: {payload.get('subject', '')}\n\n{payload.get('body', '')}"
+                return email_text.strip(), source_tag
+            except Exception:
+                pass
+
+        # Deterministic professional fallback template
+        bullets = "\n".join(
+            f"- [{f.severity}] {f.item_code} ({f.rule_code}, {f.sop_clause_ref}): {f.explanation}"
+            for f in flagged
+        ) or "- All items passed tolerance checks."
+
+        if memo_type == "vendor_rejection":
+            text = (
+                f"Subject: Action Required — Revision Requested for {summary.document_name} ({summary.po_number})\n\n"
+                f"Dear {summary.vendor_name} Team,\n\n"
+                f"Thank you for submitting {summary.document_name} under {summary.po_number} "
+                f"(Total Quoted: HK${summary.total_quoted:,.2f} vs Master PO Budget: HK${summary.total_budget:,.2f}).\n\n"
+                f"Following our automated compliance and line-by-line reconciliation review, we are unable to process this "
+                f"submission due to the following flagged discrepancies:\n{bullets}\n\n"
+                f"Please submit a revised quotation addressing all items above (including valid 8-digit HK BRN and "
+                f"approved PO line items only) within 2 business days.\n\n"
+                f"Best regards,\nProcurement & Finance Operations (Hong Kong)"
+            )
+        else:
+            text = (
+                f"Subject: [ESCALATION — {summary.max_severity}] Exception Review Required for {summary.po_number} ({summary.vendor_name})\n\n"
+                f"Dear Finance Controller / CFO,\n\n"
+                f"Per HK Procurement Compliance SOP (Clause 5.1 — 24h High-Risk SLA), we are escalating {summary.document_name} "
+                f"from {summary.vendor_name} under {summary.po_number} for formal exception review.\n\n"
+                f"Financial Impact Summary:\n"
+                f"- Quoted Total: HK${summary.total_quoted:,.2f}\n"
+                f"- Master PO Budget: HK${summary.total_budget:,.2f}\n"
+                f"- Net Variance: HK${summary.total_variance:+,.2f} ({summary.total_variance_pct:+.1f}%)\n\n"
+                f"Triggered Exceptions:\n{bullets}\n\n"
+                f"Recommendation: Hold payment / commitment pending vendor clarification or formal executive sign-off.\n\n"
+                f"Best regards,\nBusiness Analysis & Procurement Risk Team"
+            )
+        return text, "deterministic_template"

@@ -38,6 +38,46 @@ def _tokenize(text: str) -> list[str]:
     return [_stem_token(t) for t in tokens if t not in STOPWORDS and len(t) > 1]
 
 
+def enrich_query_v2(query: str) -> str:
+    """v2 Query Enrichment: normalize HKD numeric amounts into SOP procurement tiers & domain synonyms."""
+    additions: list[str] = []
+    q_low = query.lower()
+
+    # 1. Numeric tier normalization for HKD / $ amounts (solves lexical blind spot on range clauses)
+    money_matches = re.findall(r"(?:hk\$|hkd\s*|\$)\s*([\d,]+(?:\.\d+)?)\s*(k)?", q_low)
+    for num_str, k_suffix in money_matches:
+        try:
+            amt = float(num_str.replace(",", ""))
+            if k_suffix == "k":
+                amt *= 1000.0
+        except ValueError:
+            continue
+        if amt <= 10000:
+            additions.append("micro-purchases hk$10,000 below department manager one written quotation")
+        elif amt <= 50000:
+            additions.append("standard purchases hk$10,001 hk$50,000 two comparable vendor quotations procurement lead")
+        elif amt <= 250000:
+            additions.append("major purchases hk$50,001 hk$250,000 three competitive quotations finance controller pre-approval")
+        else:
+            additions.append("executive tender committee exceeding hk$250,000 chief financial officer cfo")
+
+    # 2. Targeted procurement synonym bridges (only triggered by genuine domain terms)
+    if any(w in q_low for w in ("split", "divide", "break up")) and any(
+        w in q_low for w in ("order", "quote", "quotation", "invoice", "purchase", "po")
+    ):
+        additions.append("anti-splitting splitting prohibited internal audit circumvention")
+    if any(w in q_low for w in ("sla", "deadline", "turnaround", "how fast", "how many hours")) and any(
+        w in q_low for w in ("alert", "exception", "high", "medium", "review", "triage", "breach")
+    ):
+        additions.append("exception review sla 48 business hours 24 business hours triaged resolved")
+    if any(w in q_low for w in ("tax id", "business license", "company registration")):
+        additions.append("hong kong business registration number brn 8-digit")
+
+    if not additions:
+        return query
+    return query + " " + " ".join(additions)
+
+
 def chunk_sop_pdf(pdf_path: Path) -> list[dict[str, Any]]:
     """Split an SOP PDF into clause-level chunks preserving exact page_number and clause_id."""
     pages = extract_pdf_pages(pdf_path)
@@ -114,11 +154,13 @@ class HybridSopRag:
             self._vectorizer.fit_transform([c["text"] for c in self.chunks]) if self.chunks else None
         )
 
-    def retrieve(self, query: str, top_k: int = 3) -> list[dict[str, Any]]:
+    def retrieve(self, query: str, top_k: int = 3, enable_v2_enrichment: bool = True) -> list[dict[str, Any]]:
         if not self.chunks or self._bm25 is None or self._tfidf_matrix is None:
             return []
 
-        q_tokens = _tokenize(query)
+        effective_query = enrich_query_v2(query) if enable_v2_enrichment else query
+        q_tokens = _tokenize(effective_query)
+        orig_q_tokens = _tokenize(query)
         if not q_tokens:
             return []
 
@@ -126,7 +168,7 @@ class HybridSopRag:
         # Saturating normalization keeps irrelevant queries near 0 instead of inflating max to 1.0
         bm25_sat = np.where(bm25_raw > 0, bm25_raw / (bm25_raw + 4.0), 0.0)
 
-        q_vec = self._vectorizer.transform([query])
+        q_vec = self._vectorizer.transform([effective_query])
         tfidf_scores = cosine_similarity(q_vec, self._tfidf_matrix).flatten()
 
         combined = 0.50 * bm25_sat + 0.50 * tfidf_scores
@@ -134,6 +176,7 @@ class HybridSopRag:
 
         results: list[dict[str, Any]] = []
         q_unique = set(q_tokens)
+        orig_unique = set(orig_q_tokens) or q_unique
         for idx in top_indices:
             score = float(combined[idx])
             if score <= 0.01:
@@ -141,6 +184,8 @@ class HybridSopRag:
             chunk_tokens = set(self._tokenized_corpus[int(idx)])
             matched = q_unique & chunk_tokens
             coverage = len(matched) / len(q_unique) if q_unique else 0.0
+            # Keep original query token count visible for strict refusal on un-enriched traps
+            orig_matched = orig_unique & chunk_tokens
 
             item = dict(self.chunks[int(idx)])
             item["score"] = round(score, 4)
@@ -148,7 +193,10 @@ class HybridSopRag:
             item["tfidf_cos"] = round(float(tfidf_scores[int(idx)]), 4)
             item["matched_tokens"] = len(matched)
             item["query_token_count"] = len(q_unique)
-            item["token_coverage"] = round(coverage, 4)
+            item["token_coverage"] = round(
+                max(coverage, len(orig_matched) / len(orig_unique) if orig_unique else 0.0), 4
+            )
+            item["retriever_version"] = "v2_enriched" if enable_v2_enrichment else "v1_baseline"
             results.append(item)
         return results
 
@@ -158,8 +206,9 @@ class HybridSopRag:
         llm_client: LLMClient,
         top_k: int = 3,
         min_score_threshold: float = 0.18,
+        enable_v2_enrichment: bool = True,
     ) -> tuple[RagAnswer, list[dict[str, Any]]]:
-        retrieved = self.retrieve(question, top_k=top_k)
+        retrieved = self.retrieve(question, top_k=top_k, enable_v2_enrichment=enable_v2_enrichment)
         answer = llm_client.answer_sop(
             question=question,
             retrieved_chunks=retrieved,

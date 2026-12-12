@@ -167,6 +167,21 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
             23500.0,
             "HKD",
         ),
+        # PO-2026-1004: Anti-Splitting Fraud Demo (two quotes < HK$50k within 7 days summing to HK$61k!)
+        (
+            "PO-2026-1004",
+            "Tsim Sha Tsui Office IT Peripherals Refresh",
+            "Corporate Operations",
+            "Delta Office Supplies HK Ltd",
+            "OFF-401",
+            "Ergonomic Workstation Monitor Arm & Dock Bundle",
+            "set",
+            20.0,
+            1450.0,
+            29000.0,
+            1420.0,
+            "HKD",
+        ),
     ]
 
     cur.executemany(
@@ -228,6 +243,22 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
             "Yongyi YE (BA/QA)",
             "Escalated to Finance Controller for Clause 2.3 sign-off (>HK$50,000).",
             "2026-12-11 11:30:02",
+        ),
+        (
+            "LOG-20261211-004",
+            "BATCH-20261211-D",
+            "delta_monitors_batch1.csv",
+            "Delta Office Supplies HK Ltd",
+            "PO-2026-1004",
+            32000.0,
+            32000.0,
+            0.0,
+            "PASS",
+            "Batch 1 below HK$50,000 threshold; BRN verified.",
+            "APPROVED",
+            "Yongyi YE (BA/QA)",
+            "Initial workstation batch approved under Clause 2.2.",
+            "2026-12-11 16:40:00",
         ),
     ]
 
@@ -381,6 +412,57 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
     )
     csv_df.to_csv(samples_dir / "sample_quote_batch_PO1003.csv", index=False)
 
+    # 4. Split-order fraud sample (PO-2026-1004: HK$29,000 alone <= 50k, but + HK$32,000 recent log = HK$61,000!)
+    split_df = pd.DataFrame(
+        [
+            {
+                "document_id": "QT-DELTA-2026-002",
+                "document_type": "Quotation",
+                "vendor_name": "Delta Office Supplies HK Ltd",
+                "vendor_brn": "74561239",
+                "po_number": "PO-2026-1004",
+                "issue_date": "2026-12-12",
+                "approval_ref": "",
+                "currency": "HKD",
+                "line_no": 1,
+                "item_code": "OFF-401",
+                "description": "Ergonomic Workstation Monitor Arm & Dock Bundle",
+                "unit": "set",
+                "quantity": 20.0,
+                "unit_price": 1450.0,
+                "line_total": 29000.0,
+            }
+        ]
+    )
+    split_df.to_csv(samples_dir / "sample_quote_split_fraud_PO1004.csv", index=False)
+
+    # 5. Three-Quote Competitive Bidding Pack for PO-2026-1001 (Multi-Vendor Bid Comparison)
+    bid_a = pd.DataFrame(
+        [
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 7720.0, "line_total": 308800.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 112.0, "unit_price": 1050.0, "line_total": 117600.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 3, "item_code": "SRV-101", "description": "Site Safety Scaffolding Inspection", "unit": "lot", "quantity": 1.0, "unit_price": 18000.0, "line_total": 18000.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 4, "item_code": "SRV-999", "description": "Unapproved Weekend Crane Mobilization Fee", "unit": "lot", "quantity": 1.0, "unit_price": 28500.0, "line_total": 28500.0},
+        ]
+    )
+    bid_b = pd.DataFrame(
+        [
+            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-108", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 6080.0, "line_total": 243200.0},
+            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-108", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 100.0, "unit_price": 1030.0, "line_total": 103000.0},
+            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-108", "currency": "HKD", "line_no": 3, "item_code": "SRV-101", "description": "Site Safety Scaffolding Inspection", "unit": "lot", "quantity": 1.0, "unit_price": 17600.0, "line_total": 17600.0},
+        ]
+    )
+    bid_c = pd.DataFrame(
+        [
+            {"document_id": "BID-C-VG-03", "document_type": "Quotation", "vendor_name": "Victoria Harbour Builders Ltd", "vendor_brn": "69112233", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-109", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 6350.0, "line_total": 254000.0},
+            {"document_id": "BID-C-VG-03", "document_type": "Quotation", "vendor_name": "Victoria Harbour Builders Ltd", "vendor_brn": "69112233", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-109", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 100.0, "unit_price": 1150.0, "line_total": 115000.0},
+            # Intentionally omits SRV-101 to demonstrate Missing Scope detection!
+        ]
+    )
+    bid_a.to_csv(samples_dir / "bid_vendorA_harbour_PO1001.csv", index=False)
+    bid_b.to_csv(samples_dir / "bid_vendorB_kowloon_PO1001.csv", index=False)
+    bid_c.to_csv(samples_dir / "bid_vendorC_victoria_PO1001.csv", index=False)
+
 
 def generate_sop_pdf(samples_dir: Path = SAMPLES_DIR) -> None:
     samples_dir.mkdir(parents=True, exist_ok=True)
@@ -449,7 +531,12 @@ def generate_sop_pdf(samples_dir: Path = SAMPLES_DIR) -> None:
             pdf.multi_cell(0, 6, body)
             pdf.ln(3)
 
-    pdf.output(str(samples_dir / "HK_Procurement_Compliance_SOP_2026.pdf"))
+    out_sop = samples_dir / "HK_Procurement_Compliance_SOP_2026.pdf"
+    try:
+        pdf.output(str(out_sop))
+    except PermissionError:
+        if not out_sop.exists():
+            raise
 
 
 def main() -> None:

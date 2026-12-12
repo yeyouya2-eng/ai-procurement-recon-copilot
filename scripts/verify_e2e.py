@@ -100,6 +100,40 @@ def main() -> None:
     assert strict_res.max_severity == "HIGH", f"Expected HIGH under strict custom threshold, got {strict_res.max_severity}"
     print("[OK] Custom Master PO import & dynamic ReconRules threshold verified!")
 
+    # 6. Cross-order Anti-Splitting Fraud detection (PO-2026-1004)
+    split_csv = SAMPLES_DIR / "sample_quote_split_fraud_PO1004.csv"
+    q_split = parse_tabular_quote(split_csv, split_csv.name)
+    res_split = reconcile_quote(q_split, split_csv.name)
+    split_rules = {f.rule_code for f in res_split.findings}
+    assert res_split.max_severity == "HIGH", f"Expected HIGH for split fraud, got {res_split.max_severity}"
+    assert "SPLIT_ORDER_FRAUD" in split_rules, f"Missing SPLIT_ORDER_FRAUD in {split_rules}"
+    print(f"[OK] Anti-Splitting Fraud verified: {split_csv.name} -> {sorted(split_rules)}")
+
+    # 7. Multi-Vendor 3-Quote Competitive Bid Comparison (PO-2026-1001)
+    from src.recon_engine import compare_vendor_bids
+
+    bid_pack = []
+    for fn in [
+        "bid_vendorA_harbour_PO1001.csv",
+        "bid_vendorB_kowloon_PO1001.csv",
+        "bid_vendorC_victoria_PO1001.csv",
+    ]:
+        p = SAMPLES_DIR / fn
+        bid_pack.append((fn, parse_tabular_quote(p, fn)))
+    comp = compare_vendor_bids(bid_pack)
+    assert comp["recommended_vendor"] == "Kowloon Civil & Steel Works Ltd", f"Unexpected winner: {comp}"
+    victoria_row = next(r for r in comp["scorecard"] if "Victoria" in r["vendor_name"])
+    assert victoria_row["missing_scope_items"] == 1
+    print(
+        f"[OK] 3-Quote Bid Comparison verified: Winner={comp['recommended_vendor']}, "
+        f"Savings vs highest=HK${comp['potential_savings_vs_highest']:,.2f}"
+    )
+
+    # 8. AI Business Memo Drafter (offline template check)
+    memo_txt, memo_src = llm.draft_business_memo(res_anom, memo_type="vendor_rejection")
+    assert "Subject:" in memo_txt and "PO-2026-1001" in memo_txt
+    print(f"[OK] Business Memo Drafter verified ({memo_src})")
+
 
 if __name__ == "__main__":
     main()

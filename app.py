@@ -1,4 +1,4 @@
-"""Streamlit web application for Enterprise AI Quote Reconciliation & Anti-Hallucination SOP Copilot."""
+"""Streamlit web application for Enterprise AI Quote Reconciliation, 3-Bid Comparison & Compliance Copilot."""
 
 from __future__ import annotations
 
@@ -6,9 +6,12 @@ import json
 import tempfile
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
+from scripts.run_eval import AB_REPORT_PATH, run_ab_evaluation
+from scripts.seed_demo_data import main as seed_demo_main
 from src.audit_repo import (
     import_master_budgets_df,
     load_audit_logs_df,
@@ -22,10 +25,15 @@ from src.doc_parser import (
     parse_tabular_quote,
 )
 from src.llm_client import LLMClient
-from src.rag_engine import HybridSopRag
-from src.recon_engine import RECON_SQL_QUERY, ReconRules, fetch_master_po_rows, reconcile_quote
-from scripts.run_eval import run_evaluation
-from scripts.seed_demo_data import main as seed_demo_main
+from src.rag_engine import HybridSopRag, enrich_query_v2
+from src.recon_engine import (
+    RECON_SQL_QUERY,
+    SPLIT_ORDER_SQL_QUERY,
+    ReconRules,
+    compare_vendor_bids,
+    fetch_master_po_rows,
+    reconcile_quote,
+)
 
 st.set_page_config(
     page_title="HK AI Procurement & Compliance Copilot",
@@ -47,7 +55,9 @@ def _severity_badge(sev: str) -> str:
     return colors.get(sev, sev)
 
 
-# --- Sidebar Configuration ---
+# ==============================================================================
+# SIDEBAR CONFIGURATION
+# ==============================================================================
 with st.sidebar:
     st.title("⚙️ Runtime Config")
     provider_choice = st.selectbox(
@@ -103,31 +113,33 @@ with st.sidebar:
 
     st.divider()
     st.markdown(
-        "**Architecture Highlights**\n"
-        "- **Module A**: LLM JSON extraction + deterministic Python/SQL reconciliation + Human-in-the-Loop audit trail\n"
-        "- **Module B**: Clause-aware Hybrid RAG (BM25 + TF-IDF) with mandatory page citations & refusal guardrail\n"
-        "- **Low-Code Export**: Ready-to-import `n8n` & `Dify` workflow files in `workflows/`"
+        "**Flagship Capabilities**\n"
+        "- **Tab 1**: Single-Quote Recon, Anti-Splitting Fraud Check, HITL & AI Email Drafter\n"
+        "- **Tab 2**: Multi-Vendor 3-Quote Competitive Bid Comparison\n"
+        "- **Tab 3**: Citation-Enforced SOP RAG (v1 vs v2 Numeric Tier Toggle)\n"
+        "- **Tab 4**: Executive BI Dashboard, Audit Ledger & 25-Case A/B Eval Lab"
     )
 
-st.title("🛡️ Enterprise AI Quote Reconciliation & Compliance Copilot")
+st.title("🛡️ Enterprise AI Procurement Reconciliation & Compliance Copilot")
 st.caption(
-    "Hong Kong Procurement & Finance Operations Prototype | "
-    "Structured Extraction -> Deterministic SQL/Python Rules -> Human-in-the-Loop Audit + Citation-Enforced SOP RAG"
+    "Hong Kong Finance, Procurement & Risk Analytics Platform | "
+    "Gemini Structured Extraction · Deterministic SQL Rules · Anti-Splitting & 3-Bid Comparison · HITL Audit · v1/v2 Evaluated RAG"
 )
 
-tab_recon, tab_rag, tab_audit = st.tabs(
+tab_recon, tab_bids, tab_rag, tab_bi = st.tabs(
     [
-        "📊 Module A: Quote Reconciliation & HITL",
-        "📚 Module B: Anti-Hallucination SOP Q&A",
-        "🧾 Audit Trail, Master DB & RAG Eval",
+        "📄 Quote Recon, HITL & AI Memo",
+        "⚖️ 3-Quote Bid Comparison",
+        "📚 Anti-Hallucination SOP Q&A",
+        "📈 Executive BI, Audit & A/B Eval Lab",
     ]
 )
 
 # ==============================================================================
-# TAB 1: MODULE A - RECONCILIATION + HUMAN-IN-THE-LOOP
+# TAB 1: SINGLE-QUOTE RECONCILIATION, SPLIT-ORDER FRAUD, HITL & AI EMAIL DRAFTER
 # ==============================================================================
 with tab_recon:
-    st.subheader("1. Upload Vendor Quotation / Invoice (PDF, CSV, XLSX) or Load HK Sample")
+    st.subheader("1. Upload Vendor Quotation / Invoice (PDF, CSV, XLSX) or Load HK Demo Case")
     col_up, col_sample = st.columns([2, 1])
 
     with col_up:
@@ -138,16 +150,17 @@ with tab_recon:
         )
     with col_sample:
         sample_choice = st.selectbox(
-            "Or select built-in sample case",
+            "Or select built-in HK test case",
             options=[
                 "None",
                 "sample_quote_anomaly_PO1001.pdf (High Risk: +24.5% spike, missing BRN & approval)",
-                "sample_quote_batch_PO1003.csv (Medium/High: Arithmetic error +7.8% price)",
-                "sample_quote_pass_PO1002.pdf (Clean Pass)",
+                "sample_quote_split_fraud_PO1004.csv (Fraud Alert: HK$29k + HK$32k split-order breach)",
+                "sample_quote_batch_PO1003.csv (High/Medium: Arithmetic error +7.8% price)",
+                "sample_quote_pass_PO1002.pdf (Clean Pass within tolerance)",
             ],
         )
 
-    run_recon_btn = st.button("🚀 Run Extraction & Reconciliation", type="primary")
+    run_recon_btn = st.button("🚀 Run Extraction, Fraud & Budget Reconciliation", type="primary")
 
     if run_recon_btn:
         file_bytes: bytes | None = None
@@ -181,6 +194,7 @@ with tab_recon:
             st.session_state["last_summary"] = summary
             st.session_state["last_warn"] = warn_msg
             st.session_state.pop("linked_sop_ans", None)
+            st.session_state.pop("drafted_memo", None)
 
     if "last_summary" in st.session_state:
         extracted = st.session_state["last_extracted"]
@@ -190,7 +204,14 @@ with tab_recon:
         if warn_msg:
             st.warning(warn_msg)
 
-        # KPI Metrics Row
+        # Highlight split-order fraud prominently if triggered
+        if any(f.rule_code == "SPLIT_ORDER_FRAUD" for f in summary.findings):
+            st.error(
+                "🚨 **ANTI-SPLITTING FRAUD ALERT (SOP Clause 5.3):** Although this single quote is below "
+                f"HK${active_rules.approval_threshold_hkd:,.0f}, cumulative 7-day submissions from "
+                f"**{summary.vendor_name}** breach the approval threshold without Finance Controller sign-off!"
+            )
+
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Max Risk Level", _severity_badge(summary.max_severity))
         m2.metric("Quoted Total (HKD)", f"{summary.total_quoted:,.2f}")
@@ -202,15 +223,14 @@ with tab_recon:
             delta_color="inverse",
         )
 
-        # Structured Extraction & Master SQL Transparency
-        with st.expander("🔍 Inspect Extracted Structured Fields & Master PO SQL Query", expanded=False):
+        with st.expander("🔍 Inspect Extracted Structured Fields & Deterministic SQL Queries", expanded=False):
             c_left, c_right = st.columns(2)
             with c_left:
                 st.markdown("**Extracted JSON Payload**")
                 st.json(extracted.model_dump())
             with c_right:
-                st.markdown("**Deterministic SQL Master Lookup**")
-                st.code(RECON_SQL_QUERY.strip(), language="sql")
+                st.markdown("**SQL Master PO Lookup & Anti-Splitting Fraud Query**")
+                st.code(RECON_SQL_QUERY.strip() + "\n\n-- Anti-Splitting Check:\n" + SPLIT_ORDER_SQL_QUERY.strip(), language="sql")
                 master_rows = fetch_master_po_rows(summary.po_number)
                 if master_rows:
                     st.dataframe(pd.DataFrame(master_rows), use_container_width=True)
@@ -241,32 +261,46 @@ with tab_recon:
         ]
         st.dataframe(findings_df[display_cols], use_container_width=True, hide_index=True)
 
-        # Direct Module A -> Module B RAG linkage for flagged anomalies
+        # Action Bar: RAG Policy Lookup + AI Business Email Drafters
         flagged_items = [f for f in summary.findings if f.severity in {"HIGH", "MEDIUM"}]
         if flagged_items:
-            if st.button("📖 Lookup SOP Handling Policy for Flagged Exceptions (via RAG)"):
-                rag_linked = HybridSopRag()
-                clause_refs = [f.sop_clause_ref for f in flagged_items]
-                auto_query = (
-                    "Summarize the exact SOP handling actions, approval level, and SLA required for these flagged items: "
-                    + "; ".join(f"{f.item_code} {f.rule_code} ({f.sop_clause_ref})" for f in flagged_items)
-                )
-                with st.spinner("Retrieving exact SOP clauses & generating remediation guidance..."):
-                    linked_ans, _ = rag_linked.lookup_for_findings(
-                        clause_refs=clause_refs,
-                        question=auto_query,
-                        llm_client=llm_client,
+            col_act1, col_act2, col_act3 = st.columns(3)
+            with col_act1:
+                if st.button("📖 Lookup SOP Policy (via RAG)", use_container_width=True):
+                    rag_linked = HybridSopRag()
+                    clause_refs = [f.sop_clause_ref for f in flagged_items]
+                    auto_query = (
+                        "Summarize the exact SOP handling actions, approval level, and SLA required for these flagged items: "
+                        + "; ".join(f"{f.item_code} {f.rule_code} ({f.sop_clause_ref})" for f in flagged_items)
                     )
-                st.session_state["linked_sop_ans"] = linked_ans
+                    with st.spinner("Retrieving exact SOP clauses & generating remediation guidance..."):
+                        linked_ans, _ = rag_linked.lookup_for_findings(
+                            clause_refs=clause_refs,
+                            question=auto_query,
+                            llm_client=llm_client,
+                        )
+                    st.session_state["linked_sop_ans"] = linked_ans
+            with col_act2:
+                if st.button("✉️ Draft Vendor Rejection Email", use_container_width=True):
+                    with st.spinner("Drafting grounded vendor revision email..."):
+                        memo_txt, memo_src = llm_client.draft_business_memo(summary, memo_type="vendor_rejection")
+                    st.session_state["drafted_memo"] = ("Vendor Rejection & Revision Email", memo_txt, memo_src)
+            with col_act3:
+                if st.button("📨 Draft CFO Escalation Brief", use_container_width=True):
+                    with st.spinner("Drafting Finance Controller / CFO escalation brief..."):
+                        memo_txt, memo_src = llm_client.draft_business_memo(summary, memo_type="cfo_escalation")
+                    st.session_state["drafted_memo"] = ("CFO / Finance Controller Escalation Brief", memo_txt, memo_src)
 
             if "linked_sop_ans" in st.session_state:
                 lans = st.session_state["linked_sop_ans"]
-                if lans.refused:
-                    st.warning(f"**SOP Remediation Guidance (`{lans.provider_used}`)**\n\n{lans.answer}")
-                else:
-                    st.info(f"**SOP Remediation Guidance (`{lans.provider_used}`)**\n\n{lans.answer}")
+                st.info(f"**SOP Remediation Guidance (`{lans.provider_used}`)**\n\n{lans.answer}")
                 for cit in lans.citations:
                     st.caption(f"📌 {cit.clause_id} (Page {cit.page_number}, `{cit.doc_name}`): \"{cit.quote}\"")
+
+            if "drafted_memo" in st.session_state:
+                m_title, m_body, m_src = st.session_state["drafted_memo"]
+                st.success(f"**{m_title}** (`{m_src}` — grounded strictly in deterministic HKD figures)")
+                st.text_area("Ready-to-Send Email / Memo (Copy or Edit)", value=m_body, height=240)
 
         st.subheader("3. Human-in-the-Loop (HITL) Line-by-Line & Bulk Sign-off")
         if summary.requires_human_review:
@@ -284,7 +318,6 @@ with tab_recon:
                 return "REJECTED"
             if preset == "Bulk: ESCALATE ALL":
                 return "ESCALATED"
-            # Smart default by severity
             if sev in {"PASS", "LOW"}:
                 return "APPROVED"
             if sev == "MEDIUM":
@@ -292,7 +325,7 @@ with tab_recon:
             return "REJECTED"
 
         bulk_preset = st.radio(
-            "Quick Preset / Bulk Action (you can still override any individual row below)",
+            "Quick Preset / Bulk Action (override any individual row below)",
             options=[
                 "Smart Default (PASS/LOW→Approve, MEDIUM→Escalate, HIGH→Reject)",
                 "Bulk: APPROVE ALL",
@@ -328,10 +361,7 @@ with tab_recon:
                     options=["APPROVED", "REJECTED", "ESCALATED"],
                     required=True,
                 ),
-                "line_note": st.column_config.TextColumn(
-                    "Per-Line Rationale (Optional)",
-                    width="medium",
-                ),
+                "line_note": st.column_config.TextColumn("Per-Line Rationale (Optional)", width="medium"),
             },
             key=f"line_editor_{summary.batch_id}_{bulk_preset}",
         )
@@ -368,30 +398,134 @@ with tab_recon:
                 review_note=review_note,
                 line_decisions=edited_df.to_dict(orient="records"),
             )
-            st.success(
-                f"Audit log persisted! Log ID: `{log_id}` | Overall Outcome: `{overall_decision}` (check Tab 3)."
-            )
+            st.success(f"Audit log persisted! Log ID: `{log_id}` | Overall Outcome: `{overall_decision}` (check Tab 4).")
 
 
 # ==============================================================================
-# TAB 2: MODULE B - ANTI-HALLUCINATION SOP COMPLIANCE Q&A
+# TAB 2: MULTI-VENDOR 3-QUOTE COMPETITIVE BID COMPARISON
 # ==============================================================================
-with tab_rag:
-    st.subheader("Enterprise Procurement & Finance Compliance Assistant (Citation-Enforced)")
-
-    sop_upload = st.file_uploader(
-        "Optional: Upload custom SOP PDF/TXT/MD (defaults to built-in HK Procurement SOP 2026)",
-        type=["pdf", "txt", "md"],
-        key="sop_uploader",
+with tab_bids:
+    st.subheader("⚖️ Multi-Vendor Competitive Bidding Evaluation (SOP Clause 2.3 Three-Quote Rule)")
+    st.caption(
+        "Compare multiple competing subcontractor quotations side-by-side against the Master PO budget, "
+        "automatically detecting scope omissions, compliance disqualifications, and optimal compliant award."
     )
 
-    temp_paths: list[Path] = []
+    col_b1, col_b2 = st.columns([2, 1])
+    with col_b1:
+        multi_files = st.file_uploader(
+            "Upload 2+ Competing Vendor Quotations (CSV / XLSX / PDF)",
+            type=["csv", "xlsx", "xls", "pdf"],
+            accept_multiple_files=True,
+            key="multi_bid_uploader",
+        )
+    with col_b2:
+        use_demo_pack = st.button("📦 Load 3-Quote HK Tender Pack (PO-2026-1001)", type="primary", use_container_width=True)
+
+    run_custom_bids = st.button("⚖️ Compare Uploaded Bids") if multi_files else False
+
+    if use_demo_pack or run_custom_bids:
+        bid_quotes = []
+        with st.spinner("Parsing & benchmarking competing vendor bids..."):
+            if use_demo_pack:
+                demo_files = [
+                    "bid_vendorA_harbour_PO1001.csv",
+                    "bid_vendorB_kowloon_PO1001.csv",
+                    "bid_vendorC_victoria_PO1001.csv",
+                ]
+                for fn in demo_files:
+                    p = SAMPLES_DIR / fn
+                    if p.exists():
+                        bid_quotes.append((fn, parse_tabular_quote(p, fn)))
+            else:
+                for uf in multi_files:
+                    raw = uf.getvalue()
+                    if uf.name.lower().endswith(".pdf"):
+                        pgs = extract_pdf_pages(raw)
+                        q, _ = llm_client.extract_quote(format_pages_for_llm(pgs), pgs, uf.name)
+                    else:
+                        q = parse_tabular_quote(raw, uf.name)
+                    bid_quotes.append((uf.name, q))
+
+        if bid_quotes:
+            st.session_state["bid_comparison"] = compare_vendor_bids(bid_quotes, rules=active_rules)
+
+    if "bid_comparison" in st.session_state:
+        comp = st.session_state["bid_comparison"]
+        sc_df = pd.DataFrame(comp["scorecard"])
+        mat_df = pd.DataFrame(comp["item_matrix"])
+
+        k1, k2, k3, k4 = st.columns(4)
+        winner = comp["recommended_vendor"] or "None (All Flagged)"
+        k1.metric("🏆 Recommended Award", winner)
+        compliant_df = sc_df[sc_df["compliance_status"] == "COMPLIANT"]
+        lowest_val = float(compliant_df["total_quoted_hkd"].min()) if not compliant_df.empty else 0.0
+        k2.metric("Lowest Compliant Bid", f"HK${lowest_val:,.0f}" if lowest_val else "N/A")
+        k3.metric("Savings vs Highest Bid", f"HK${comp['potential_savings_vs_highest']:,.0f}")
+        disq_cnt = int((sc_df["compliance_status"] != "COMPLIANT").sum())
+        k4.metric("Disqualified / Held Bids", f"{disq_cnt} / {len(sc_df)}")
+
+        st.markdown("#### 📋 Vendor Compliance & Cost Ranking Scorecard")
+        st.dataframe(
+            sc_df[
+                [
+                    "recommendation",
+                    "vendor_name",
+                    "total_quoted_hkd",
+                    "master_budget_hkd",
+                    "vs_budget_pct",
+                    "high_flags",
+                    "missing_scope_items",
+                    "key_issues",
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        if not mat_df.empty:
+            st.markdown("#### 📊 Line-Item Price Comparison vs Master PO Budget (HKD)")
+            chart = (
+                alt.Chart(mat_df)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .encode(
+                    x=alt.X("item_code:N", title="PO Item Code"),
+                    y=alt.Y("line_total:Q", title="Line Total (HKD)"),
+                    color=alt.Color("entity:N", title="Bidder / Benchmark"),
+                    xOffset="entity:N",
+                    tooltip=["item_code", "description", "entity", "unit_price", "line_total"],
+                )
+                .properties(height=360)
+            )
+            st.altair_chart(chart, use_container_width=True)
+
+
+# ==============================================================================
+# TAB 3: ANTI-HALLUCINATION SOP COMPLIANCE Q&A (V1 VS V2 TOGGLE)
+# ==============================================================================
+with tab_rag:
+    st.subheader("📚 Enterprise Procurement & Finance Compliance Assistant (Citation-Enforced)")
+
+    col_sop1, col_sop2 = st.columns([2, 1])
+    with col_sop1:
+        sop_upload = st.file_uploader(
+            "Optional: Upload custom SOP PDF/TXT/MD (defaults to HK Procurement SOP 2026)",
+            type=["pdf", "txt", "md"],
+            key="sop_uploader",
+        )
+    with col_sop2:
+        rag_mode = st.radio(
+            "Retriever Strategy (Compare v1 vs v2 Live)",
+            options=["v2 Enriched (Numeric Tier + Synonyms)", "v1 Baseline (Pure BM25 + TF-IDF)"],
+            index=0,
+        )
+        use_v2 = rag_mode.startswith("v2")
+
     if sop_upload is not None:
         tmp_dir = Path(tempfile.mkdtemp())
         tmp_file = tmp_dir / sop_upload.name
         tmp_file.write_bytes(sop_upload.getvalue())
-        temp_paths = [tmp_file]
-        rag_engine = HybridSopRag(sop_paths=temp_paths)
+        rag_engine = HybridSopRag(sop_paths=[tmp_file])
         st.caption(f"Loaded custom SOP: `{sop_upload.name}` ({len(rag_engine.chunks)} indexed clauses).")
     else:
         rag_engine = HybridSopRag()
@@ -401,23 +535,37 @@ with tab_rag:
         )
 
     preset_q = st.selectbox(
-        "Quick Demo Questions (including an out-of-scope refusal test)",
+        "Quick Demo Questions (try the HK$35,000 test in v1 vs v2!)",
         options=[
             "Custom question...",
+            "[Numeric Tier Test] How many quotes and approvals are required for a HK$35,000 purchase?",
             "What happens if a quotation exceeds HK$50,000 without an Approval Ref or BRN?",
-            "How are unit price spikes over 15% and unmatched PO item codes handled?",
             "Can we split an HK$80,000 order into two smaller quotes to skip Finance Controller approval?",
-            "[Out-of-Scope Test] What is the company policy for maternity leave and office Wi-Fi?",
+            "[Out-of-Scope Trap] What is the company policy for employee annual leave and maternity leave?",
         ],
     )
 
-    default_q = "" if preset_q == "Custom question..." else preset_q.replace("[Out-of-Scope Test] ", "")
+    default_q = (
+        ""
+        if preset_q == "Custom question..."
+        else preset_q.replace("[Numeric Tier Test] ", "").replace("[Out-of-Scope Trap] ", "")
+    )
     user_q = st.text_input("Ask a Compliance / SOP Question", value=default_q)
     ask_btn = st.button("🔎 Search SOP & Generate Grounded Answer", type="primary")
 
     if ask_btn and user_q.strip():
         with st.spinner("Retrieving SOP clauses & verifying citations..."):
-            ans, retrieved = rag_engine.ask(user_q.strip(), llm_client=llm_client, top_k=3)
+            ans, retrieved = rag_engine.ask(
+                user_q.strip(),
+                llm_client=llm_client,
+                top_k=3,
+                enable_v2_enrichment=use_v2,
+            )
+
+        if use_v2:
+            enriched_preview = enrich_query_v2(user_q.strip())
+            if enriched_preview != user_q.strip():
+                st.caption(f"✨ **v2 Query Enrichment applied:** `{enriched_preview}`")
 
         if ans.refused:
             st.warning(f"🛡️ **Guardrail Refusal Triggered** (`{ans.provider_used}`)\n\n{ans.answer}")
@@ -436,7 +584,9 @@ with tab_rag:
         with st.expander("Inspect Hybrid Retrieval Scores (BM25 + TF-IDF)", expanded=False):
             if retrieved:
                 st.dataframe(
-                    pd.DataFrame(retrieved)[["clause_id", "page_number", "score", "bm25_sat", "tfidf_cos", "text"]],
+                    pd.DataFrame(retrieved)[
+                        ["clause_id", "page_number", "score", "bm25_sat", "tfidf_cos", "token_coverage", "text"]
+                    ],
                     use_container_width=True,
                     hide_index=True,
                 )
@@ -445,46 +595,161 @@ with tab_rag:
 
 
 # ==============================================================================
-# TAB 3: AUDIT TRAIL, MASTER PO DB & AUTOMATED EVAL
+# TAB 4: EXECUTIVE BI DASHBOARD, AUDIT TRAIL, MASTER PO DB & V1 VS V2 EVAL LAB
 # ==============================================================================
-with tab_audit:
-    col_a, col_b = st.columns([3, 2])
+with tab_bi:
+    audit_df = load_audit_logs_df()
 
-    with col_a:
-        st.subheader("🧾 Human-in-the-Loop Audit Ledger (SQLite)")
-        audit_df = load_audit_logs_df()
-        st.dataframe(audit_df, use_container_width=True, hide_index=True)
-        csv_bytes = audit_df.to_csv(index=False).encode("utf-8-sig")
-        st.download_button(
-            label="⬇️ Export Audit Trail CSV",
-            data=csv_bytes,
-            file_name="procurement_audit_logs.csv",
-            mime="text/csv",
+    st.subheader("📈 Executive Risk & Cost Avoidance Dashboard (Live SQLite Telemetry)")
+    total_audited = float(audit_df["total_quoted"].sum()) if not audit_df.empty else 0.0
+    prevented_overcharge = (
+        float(
+            audit_df.loc[
+                audit_df["decision"].isin(["REJECTED", "ESCALATED"]) & (audit_df["variance_amount"] > 0),
+                "variance_amount",
+            ].sum()
+        )
+        if not audit_df.empty
+        else 0.0
+    )
+    high_rate = (
+        round(100.0 * (audit_df["max_severity"] == "HIGH").sum() / len(audit_df), 1)
+        if not audit_df.empty
+        else 0.0
+    )
+
+    b1, b2, b3, b4 = st.columns(4)
+    b1.metric("Total Audited Spend", f"HK${total_audited:,.0f}")
+    b2.metric("Prevented / Held Overcharge", f"HK${prevented_overcharge:,.0f}")
+    b3.metric("High-Risk Interception Share", f"{high_rate}%")
+    b4.metric("Total HITL Audit Decisions", f"{len(audit_df)}")
+
+    if not audit_df.empty:
+        ch_l, ch_r = st.columns(2)
+        with ch_l:
+            sev_counts = audit_df.groupby(["max_severity", "decision"]).size().reset_index(name="count")
+            c_sev = (
+                alt.Chart(sev_counts)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .encode(
+                    x=alt.X("max_severity:N", title="Max Risk Severity", sort=["HIGH", "MEDIUM", "LOW", "PASS"]),
+                    y=alt.Y("count:Q", title="Reviewed Documents"),
+                    color=alt.Color("decision:N", title="HITL Decision"),
+                    tooltip=["max_severity", "decision", "count"],
+                )
+                .properties(title="Audit Outcomes by Risk Tier", height=260)
+            )
+            st.altair_chart(c_sev, use_container_width=True)
+        with ch_r:
+            vendor_var = audit_df.groupby("vendor_name", as_index=False)["variance_amount"].sum()
+            c_var = (
+                alt.Chart(vendor_var)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .encode(
+                    x=alt.X("variance_amount:Q", title="Cumulative Variance vs Budget (HKD)"),
+                    y=alt.Y("vendor_name:N", sort="-x", title="Vendor"),
+                    color=alt.condition(
+                        alt.datum.variance_amount > 0, alt.value("#EF4444"), alt.value("#10B981")
+                    ),
+                    tooltip=["vendor_name", "variance_amount"],
+                )
+                .properties(title="Cost Variance Exposure by Vendor", height=260)
+            )
+            st.altair_chart(c_var, use_container_width=True)
+
+    st.divider()
+    st.subheader("🧪 25-Case RAG A/B Evaluation Lab: v1 Baseline vs v2 Numeric-Tier Enriched")
+    st.caption(
+        "Compares pure lexical hybrid retrieval (v1) against v2 Numeric-Tier & Domain Synonym Enrichment "
+        "across 20 in-scope HK compliance cases (including HK$8.5k / $35k / $120k / $380k range queries) + 5 out-of-scope refusal traps."
+    )
+
+    if "eval_ab_report" not in st.session_state and AB_REPORT_PATH.exists():
+        st.session_state["eval_ab_report"] = json.loads(AB_REPORT_PATH.read_text(encoding="utf-8"))
+
+    if st.button("▶️ Re-run Live 25-Case v1 vs v2 A/B Eval Suite"):
+        with st.spinner("Running 25-case A/B evaluation (v1 Baseline vs v2 Enriched)..."):
+            st.session_state["eval_ab_report"] = run_ab_evaluation(
+                provider_override=config.provider, save_snapshot=True
+            )
+
+    if "eval_ab_report" in st.session_state:
+        ab = st.session_state["eval_ab_report"]
+        v1 = ab["v1_baseline"]
+        v2 = ab["v2_enriched"]
+        delta = ab["delta"]
+
+        e1, e2, e3, e4 = st.columns(4)
+        e1.metric(
+            "v2 Retrieval Hit@3",
+            f"{v2['retrieval_hit_at_3_pct']}%",
+            delta=f"{delta['retrieval_hit_at_3_pp']:+.1f} pp vs v1",
+        )
+        e2.metric(
+            "v2 Clause+Page Citation Acc",
+            f"{v2['citation_clause_page_accuracy_pct']}%",
+            delta=f"{delta['citation_accuracy_pp']:+.1f} pp vs v1",
+        )
+        e3.metric(
+            "v2 Out-of-Scope Refusal",
+            f"{v2['out_of_scope_refusal_accuracy_pct']}%",
+            delta=f"{delta['refusal_accuracy_pp']:+.1f} pp vs v1",
+        )
+        e4.metric(
+            "v2 Hallucination Rate",
+            f"{v2['hallucination_rate_pct']}%",
+            delta=f"{delta['hallucination_pp']:+.1f} pp vs v1",
+            delta_color="inverse",
         )
 
-    with col_b:
-        st.subheader("🧪 Automated RAG Evaluation (18 Test Cases)")
-        st.caption("Measures Retrieval Hit@3, Page+Clause Citation Accuracy, Out-of-Scope Refusal, and Hallucination Rate.")
-        if st.button("▶️ Run 18-Case RAG Eval Suite"):
-            with st.spinner("Running automated evaluation..."):
-                eval_report = run_evaluation(provider_override=config.provider)
-            st.session_state["eval_report"] = eval_report
+        ab_chart_df = pd.DataFrame(
+            [
+                {"Metric": "Retrieval Hit@3", "Version": "v1 Baseline", "Score (%)": v1["retrieval_hit_at_3_pct"]},
+                {"Metric": "Retrieval Hit@3", "Version": "v2 Enriched", "Score (%)": v2["retrieval_hit_at_3_pct"]},
+                {"Metric": "Clause+Page Citation", "Version": "v1 Baseline", "Score (%)": v1["citation_clause_page_accuracy_pct"]},
+                {"Metric": "Clause+Page Citation", "Version": "v2 Enriched", "Score (%)": v2["citation_clause_page_accuracy_pct"]},
+                {"Metric": "Out-of-Scope Refusal", "Version": "v1 Baseline", "Score (%)": v1["out_of_scope_refusal_accuracy_pct"]},
+                {"Metric": "Out-of-Scope Refusal", "Version": "v2 Enriched", "Score (%)": v2["out_of_scope_refusal_accuracy_pct"]},
+            ]
+        )
+        ab_chart = (
+            alt.Chart(ab_chart_df)
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+            .encode(
+                x=alt.X("Metric:N", title="Evaluation Dimension"),
+                y=alt.Y("Score (%):Q", scale=alt.Scale(domain=[0, 100])),
+                color=alt.Color("Version:N", scale=alt.Scale(range=["#94A3B8", "#2563EB"])),
+                xOffset="Version:N",
+                tooltip=["Metric", "Version", "Score (%)"],
+            )
+            .properties(height=280)
+        )
+        st.altair_chart(ab_chart, use_container_width=True)
 
-        if "eval_report" in st.session_state:
-            rep = st.session_state["eval_report"]
-            e1, e2 = st.columns(2)
-            e1.metric("Retrieval Hit@3", f"{rep['retrieval_hit_at_3_pct']}%")
-            e2.metric("Citation Clause+Page Acc", f"{rep['citation_clause_page_accuracy_pct']}%")
-            e3, e4 = st.columns(2)
-            e3.metric("Out-of-Scope Refusal Acc", f"{rep['out_of_scope_refusal_accuracy_pct']}%")
-            e4.metric("Hallucination Rate", f"{rep['hallucination_rate_pct']}%")
-            with st.expander("Detailed Case-by-Case Eval Results"):
-                st.dataframe(pd.DataFrame(rep["details"]), use_container_width=True, hide_index=True)
+        with st.expander("Inspect Case-by-Case v1 vs v2 Comparison (25 Cases)", expanded=False):
+            c_v1, c_v2 = st.columns(2)
+            with c_v1:
+                st.markdown("**v1 Baseline Details**")
+                st.dataframe(pd.DataFrame(v1["details"]), use_container_width=True, hide_index=True)
+            with c_v2:
+                st.markdown("**v2 Enriched Details**")
+                st.dataframe(pd.DataFrame(v2["details"]), use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader("🧾 Human-in-the-Loop Audit Ledger (SQLite)")
+    st.dataframe(audit_df, use_container_width=True, hide_index=True)
+    csv_bytes = audit_df.to_csv(index=False).encode("utf-8-sig")
+    st.download_button(
+        label="⬇️ Export Audit Trail CSV",
+        data=csv_bytes,
+        file_name="procurement_audit_logs.csv",
+        mime="text/csv",
+    )
 
     st.divider()
     st.subheader("🗄️ Master PO & Historical Price Ledger (`master_po_budgets`)")
     st.caption(
-        "Pre-seeded with 3 HK demo POs for instant walkthrough, and supports uploading any company's own ERP Master PO / Historical Price table (CSV or Excel)."
+        "Pre-seeded with 4 HK demo POs for instant walkthrough, and supports uploading any company's own ERP Master PO / Historical Price table (CSV or Excel)."
     )
 
     master_df = load_master_budgets_df()
