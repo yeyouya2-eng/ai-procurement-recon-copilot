@@ -1,0 +1,105 @@
+"""End-to-end verification script for Module A (PDF + CSV parsing, reconciliation, audit log) and Module B."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from src.audit_repo import load_audit_logs_df, record_audit_decision
+from src.config import SAMPLES_DIR, AppConfig
+from src.doc_parser import extract_pdf_pages, format_pages_for_llm, parse_tabular_quote
+from src.llm_client import LLMClient
+from src.recon_engine import reconcile_quote
+
+
+def main() -> None:
+    cfg = AppConfig.load(override_provider="demo")
+    llm = LLMClient(cfg)
+
+    # 1. Clean PDF quote
+    pass_pdf = SAMPLES_DIR / "sample_quote_pass_PO1002.pdf"
+    pages_pass = extract_pdf_pages(pass_pdf)
+    q_pass, _ = llm.extract_quote(format_pages_for_llm(pages_pass), pages_pass, pass_pdf.name)
+    res_pass = reconcile_quote(q_pass, pass_pdf.name)
+    assert res_pass.max_severity in {"PASS", "LOW"}, f"Expected PASS/LOW, got {res_pass.max_severity}"
+    assert not res_pass.requires_human_review
+    print(f"[OK] {pass_pdf.name}: severity={res_pass.max_severity}, total={res_pass.total_quoted}")
+
+    # 2. High-risk PDF quote
+    anom_pdf = SAMPLES_DIR / "sample_quote_anomaly_PO1001.pdf"
+    pages_anom = extract_pdf_pages(anom_pdf)
+    q_anom, _ = llm.extract_quote(format_pages_for_llm(pages_anom), pages_anom, anom_pdf.name)
+    res_anom = reconcile_quote(q_anom, anom_pdf.name)
+    assert res_anom.max_severity == "HIGH", f"Expected HIGH, got {res_anom.max_severity}"
+    assert res_anom.requires_human_review
+    rule_codes = {f.rule_code for f in res_anom.findings}
+    assert "MISSING_COMPLIANCE_FIELD" in rule_codes
+    assert "UNIT_PRICE_SPIKE" in rule_codes
+    assert "UNMATCHED_PO_ITEM" in rule_codes
+    assert "QTY_MISMATCH" in rule_codes
+    print(f"[OK] {anom_pdf.name}: severity={res_anom.max_severity}, rules={sorted(rule_codes)}")
+
+    # 3. CSV tabular quote with arithmetic error
+    csv_path = SAMPLES_DIR / "sample_quote_batch_PO1003.csv"
+    q_csv = parse_tabular_quote(csv_path, csv_path.name)
+    res_csv = reconcile_quote(q_csv, csv_path.name)
+    assert res_csv.max_severity == "HIGH"
+    csv_rules = {f.rule_code for f in res_csv.findings}
+    assert "ARITHMETIC_ERROR" in csv_rules
+    assert "UNIT_PRICE_VARIANCE" in csv_rules
+    print(f"[OK] {csv_path.name}: severity={res_csv.max_severity}, rules={sorted(csv_rules)}")
+
+    # 4. Human-in-the-loop Audit persistence (verify and remove synthetic test row)
+    import sqlite3
+    from src.config import DB_PATH
+
+    before_count = len(load_audit_logs_df())
+    log_id = record_audit_decision(
+        summary=res_anom,
+        decision="REJECTED",
+        reviewer="Automated E2E Verifier",
+        review_note="Smoke test audit persistence.",
+    )
+    after_count = len(load_audit_logs_df())
+    assert after_count == before_count + 1
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("DELETE FROM audit_logs WHERE log_id = ?", (log_id,))
+    conn.commit()
+    conn.close()
+    print(f"[OK] Audit log persisted & cleaned: {log_id} (rows: {before_count} -> {after_count} -> {before_count})")
+
+    # 5. Custom Master PO CSV import & configurable ReconRules check
+    import pandas as pd
+    from src.audit_repo import import_master_budgets_df, load_master_budgets_df
+    from src.recon_engine import ReconRules
+
+    custom_df = pd.DataFrame(
+        [
+            {
+                "po_number": "PO-TEST-999",
+                "item_code": "TST-1",
+                "description": "Custom Test Item",
+                "budget_qty": 10.0,
+                "budget_unit_price": 100.0,
+                "historical_avg_unit_price": 95.0,
+            }
+        ]
+    )
+    inserted = import_master_budgets_df(custom_df, replace_existing=False)
+    assert inserted == 1
+    assert "PO-TEST-999" in set(load_master_budgets_df()["po_number"])
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("DELETE FROM master_po_budgets WHERE po_number = ?", ("PO-TEST-999",))
+    conn.commit()
+    conn.close()
+    strict_res = reconcile_quote(q_pass, pass_pdf.name, rules=ReconRules(low_tol_pct=0.5, high_tol_pct=1.0))
+    assert strict_res.max_severity == "HIGH", f"Expected HIGH under strict custom threshold, got {strict_res.max_severity}"
+    print("[OK] Custom Master PO import & dynamic ReconRules threshold verified!")
+
+
+if __name__ == "__main__":
+    main()

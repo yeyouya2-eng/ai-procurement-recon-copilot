@@ -1,0 +1,3 @@
+document_id,document_type,vendor_name,vendor_brn,po_number,issue_date,approval_ref,currency,line_no,item_code,description,unit,quantity,unit_price,line_total
+INV-PMEP-2026-309,Invoice,Pacific MEP & Fit-out Ltd,68901234,PO-2026-1003,2026-12-11,APR-ADM-2026-019,HKD,1,MEP-301,LED Panel Lighting Fixture 40W,unit,50.0,345.0,17500.0
+INV-PMEP-2026-309,Invoice,Pacific MEP & Fit-out Ltd,68901234,PO-2026-1003,2026-12-11,APR-ADM-2026-019,HKD,2,MEP-302,Cat6A Structured Cabling & Patch Panel,lot,1.0,24000.0,24000.0

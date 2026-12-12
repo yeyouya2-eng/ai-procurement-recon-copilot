@@ -1,0 +1,127 @@
+{
+  "name": "HK Enterprise Quote Reconciliation & Human-in-the-Loop Copilot",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "procurement-quote-intake",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "node-webhook-intake",
+      "name": "Webhook: Vendor Quote Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data"
+      },
+      "id": "node-extract-pdf",
+      "name": "Extract Text from PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-goog-api-key",
+              "value": "={{$env.GEMINI_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Extract vendor_name, vendor_brn, po_number, approval_ref, grand_total, and line_items JSON strictly from: \" + $json.data\n    }]\n  }],\n  \"generationConfig\": {\n    \"temperature\": 0,\n    \"responseMimeType\": \"application/json\"\n  }\n}"
+      },
+      "id": "node-llm-extract",
+      "name": "Gemini Structured JSON Extraction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const quote = JSON.parse($input.first().json.candidates[0].content.parts[0].text);\nconst findings = [];\nlet maxSeverity = 'PASS';\n\nif ((quote.grand_total || 0) > 5000 && !quote.vendor_brn) {\n  findings.push({ rule: 'MISSING_BRN', severity: 'HIGH', clause: 'Clause 3.1' });\n  maxSeverity = 'HIGH';\n}\nif ((quote.grand_total || 0) > 50000 && !quote.approval_ref) {\n  findings.push({ rule: 'MISSING_APPROVAL_REF', severity: 'HIGH', clause: 'Clause 2.3 & 3.2' });\n  maxSeverity = 'HIGH';\n}\n\nreturn [{ json: { quote, findings, maxSeverity, requiresHumanReview: maxSeverity === 'HIGH' || maxSeverity === 'MEDIUM' } }];"
+      },
+      "id": "node-recon-rules",
+      "name": "Deterministic Compliance & Variance Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.requiresHumanReview}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "node-hitl-gate",
+      "name": "IF Exception Requires Human Review",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "subject": "=[ACTION REQUIRED] Procurement Exception Alert ({{$json.maxSeverity}})",
+        "text": "=PO: {{$json.quote.po_number}} | Vendor: {{$json.quote.vendor_name}} | Findings: {{JSON.stringify($json.findings)}}"
+      },
+      "id": "node-escalate-email",
+      "name": "Notify Finance & BA Reviewer (HITL)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1400, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { status: 'AUTO_LOGGED_PASS', timestamp: new Date().toISOString(), quote: $json.quote } }];"
+      },
+      "id": "node-auto-log",
+      "name": "Append Clean Record to Audit Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 420]
+    }
+  ],
+  "connections": {
+    "Webhook: Vendor Quote Intake": {
+      "main": [[{ "node": "Extract Text from PDF", "type": "main", "index": 0 }]]
+    },
+    "Extract Text from PDF": {
+      "main": [[{ "node": "Gemini Structured JSON Extraction", "type": "main", "index": 0 }]]
+    },
+    "Gemini Structured JSON Extraction": {
+      "main": [[{ "node": "Deterministic Compliance & Variance Rules", "type": "main", "index": 0 }]]
+    },
+    "Deterministic Compliance & Variance Rules": {
+      "main": [[{ "node": "IF Exception Requires Human Review", "type": "main", "index": 0 }]]
+    },
+    "IF Exception Requires Human Review": {
+      "main": [
+        [{ "node": "Notify Finance & BA Reviewer (HITL)", "type": "main", "index": 0 }],
+        [{ "node": "Append Clean Record to Audit Log", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,19 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Secrets & local config
+.env
+.streamlit/secrets.toml
+
+# Local IDE / OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime scratch exports
+exports/
+*.log

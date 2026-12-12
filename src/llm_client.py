@@ -1,0 +1,257 @@
+"""Unified LLM adapter supporting Gemini, DeepSeek, OpenAI-compatible APIs, and offline Demo fallback."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from typing import Any
+
+from src.config import AppConfig
+from src.doc_parser import fallback_parse_pdf_quote
+from src.models import CitationItem, ExtractedQuote, RagAnswer
+
+EXTRACTION_SYSTEM_PROMPT = """You are a strict financial and procurement data extraction assistant.
+Extract the vendor quotation or invoice into valid JSON matching the exact schema below.
+Do NOT invent missing numbers or fields. If BRN or approval_ref is missing or says 'NOT PROVIDED' / 'N/A', set it to null.
+Return ONLY JSON (no markdown fences):
+{
+  "document_id": "string",
+  "document_type": "Quotation" | "Invoice",
+  "vendor_name": "string",
+  "vendor_brn": "8-digit string or null",
+  "po_number": "string or null",
+  "currency": "HKD",
+  "issue_date": "YYYY-MM-DD or null",
+  "approval_ref": "string or null",
+  "subtotal": number or null,
+  "grand_total": number or null,
+  "line_items": [
+    {
+      "line_no": integer,
+      "po_number": "string or null",
+      "item_code": "string",
+      "description": "string",
+      "unit": "string",
+      "quantity": number,
+      "unit_price": number,
+      "line_total": number
+    }
+  ]
+}"""
+
+RAG_SYSTEM_PROMPT = """You are a strict Hong Kong Enterprise Procurement & Finance Compliance Assistant.
+Answer the user's question using ONLY the provided SOP context excerpts.
+Rules:
+1. Every factual claim MUST be backed by an exact verbatim quote, document name, page_number, and clause_id from the context.
+2. If the provided context does NOT contain enough information to answer the question reliably, set "refused": true, "is_grounded": false, and clearly state in "answer" that the SOP documents do not cover this topic (do NOT guess or extrapolate).
+3. Return ONLY valid JSON matching this schema:
+{
+  "answer": "Clear, concise answer grounded in the SOP (or clear refusal message).",
+  "is_grounded": true | false,
+  "refused": true | false,
+  "citations": [
+    {
+      "doc_name": "string",
+      "page_number": integer,
+      "clause_id": "string",
+      "quote": "exact verbatim sentence or snippet from the context"
+    }
+  ]
+}"""
+
+
+def _strip_json_fences(raw: str) -> str:
+    cleaned = raw.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return cleaned.strip()
+
+
+class LLMClient:
+    def __init__(self, config: AppConfig) -> None:
+        self.config = config
+
+    def _has_live_key(self) -> bool:
+        return self.config.provider != "demo" and bool(self.config.active_api_key())
+
+    def _call_json(self, system_prompt: str, user_prompt: str) -> tuple[dict[str, Any], str]:
+        provider = self.config.provider
+
+        if provider == "gemini":
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(
+                api_key=self.config.gemini_api_key,
+                http_options=types.HttpOptions(timeout=20000),
+            )
+            candidate_models = [self.config.gemini_model]
+            for fallback_m in ("gemini-3.5-flash", "gemini-flash-latest"):
+                if fallback_m not in candidate_models:
+                    candidate_models.append(fallback_m)
+
+            last_exc: Exception | None = None
+            for model_name in candidate_models:
+                for attempt in range(2):
+                    try:
+                        resp = client.models.generate_content(
+                            model=model_name,
+                            contents=user_prompt,
+                            config=types.GenerateContentConfig(
+                                system_instruction=system_prompt,
+                                temperature=0.0,
+                                response_mime_type="application/json",
+                            ),
+                        )
+                        text = resp.text or "{}"
+                        return json.loads(_strip_json_fences(text)), f"gemini:{model_name}"
+                    except Exception as exc:
+                        last_exc = exc
+                        err_str = str(exc)
+                        if ("503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
+                            time.sleep(1.0)
+                            continue
+                        break
+            assert last_exc is not None
+            raise last_exc
+
+        if provider in {"deepseek", "openai"}:
+            from openai import OpenAI
+
+            if provider == "deepseek":
+                client = OpenAI(
+                    api_key=self.config.deepseek_api_key,
+                    base_url=self.config.deepseek_base_url,
+                )
+                model = self.config.deepseek_model
+            else:
+                client = OpenAI(
+                    api_key=self.config.openai_api_key,
+                    base_url=self.config.openai_base_url,
+                )
+                model = self.config.openai_model
+
+            resp = client.chat.completions.create(
+                model=model,
+                temperature=0.0,
+                response_format={"type": "json_object"},
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
+            text = resp.choices[0].message.content or "{}"
+            return json.loads(_strip_json_fences(text)), f"{provider}:{model}"
+
+        raise RuntimeError(f"Unsupported or demo provider: {provider}")
+
+    def extract_quote(
+        self,
+        formatted_text: str,
+        pages: list[dict[str, Any]],
+        filename: str,
+    ) -> tuple[ExtractedQuote, str | None]:
+        """Extract structured quote via live LLM, with deterministic fallback if demo/offline."""
+        if self._has_live_key():
+            try:
+                user_prompt = f"Filename: {filename}\n\nDocument Content:\n{formatted_text}"
+                payload, source_tag = self._call_json(EXTRACTION_SYSTEM_PROMPT, user_prompt)
+                payload["extraction_source"] = source_tag
+                return ExtractedQuote.model_validate(payload), None
+            except Exception as exc:
+                fallback = fallback_parse_pdf_quote(pages, filename)
+                return fallback, f"Live LLM failed ({exc}); used deterministic fallback parser."
+
+        fallback = fallback_parse_pdf_quote(pages, filename)
+        return fallback, None
+
+    def answer_sop(
+        self,
+        question: str,
+        retrieved_chunks: list[dict[str, Any]],
+        min_score_threshold: float = 0.18,
+    ) -> RagAnswer:
+        """Answer SOP query with mandatory citations and explicit refusal on low/missing evidence."""
+        top = retrieved_chunks[0] if retrieved_chunks else None
+        low_score = top is None or top["score"] < min_score_threshold
+        single_word_miss = (
+            top is not None
+            and top.get("query_token_count", 1) >= 2
+            and top.get("matched_tokens", 2) < 2
+        )
+        low_coverage = top is not None and top.get("token_coverage", 1.0) < 0.25
+        if low_score or single_word_miss or low_coverage:
+            return RagAnswer(
+                answer=(
+                    "Insufficient evidence in the loaded SOP documents. "
+                    "I cannot verify this policy rule from the uploaded compliance files, so I must decline to answer."
+                ),
+                is_grounded=False,
+                refused=True,
+                citations=[],
+                retrieved_chunks_count=len(retrieved_chunks),
+                provider_used="guardrail_refusal",
+            )
+
+        if self._has_live_key():
+            context_blocks = []
+            for idx, ch in enumerate(retrieved_chunks, start=1):
+                context_blocks.append(
+                    f"[Source {idx}] doc_name={ch['doc_name']} | page_number={ch['page_number']} | "
+                    f"clause_id={ch['clause_id']} | score={ch['score']:.3f}\n"
+                    f"Text: {ch['text']}"
+                )
+            user_prompt = (
+                f"Question: {question}\n\n"
+                f"SOP Context Excerpts:\n" + "\n\n".join(context_blocks)
+            )
+            try:
+                payload, source_tag = self._call_json(RAG_SYSTEM_PROMPT, user_prompt)
+                citations = [CitationItem.model_validate(c) for c in payload.get("citations", [])]
+                refused = bool(payload.get("refused", False))
+                if not refused and not citations:
+                    # Enforce zero-citation refusal guardrail
+                    refused = True
+                return RagAnswer(
+                    answer=str(payload.get("answer", "")),
+                    is_grounded=bool(payload.get("is_grounded", False)) and not refused,
+                    refused=refused,
+                    citations=citations,
+                    retrieved_chunks_count=len(retrieved_chunks),
+                    provider_used=source_tag,
+                )
+            except Exception as exc:
+                # Fall through to deterministic extractive answer with explicit note
+                ans = self._extractive_fallback_answer(question, retrieved_chunks)
+                ans.provider_used = f"extractive_fallback (LLM error: {exc})"
+                return ans
+
+        return self._extractive_fallback_answer(question, retrieved_chunks)
+
+    @staticmethod
+    def _extractive_fallback_answer(question: str, retrieved_chunks: list[dict[str, Any]]) -> RagAnswer:
+        """Offline deterministic grounded synthesis directly quoting top retrieved SOP clauses."""
+        top_chunks = retrieved_chunks[:3]
+        citations = [
+            CitationItem(
+                doc_name=c["doc_name"],
+                page_number=int(c["page_number"]),
+                clause_id=str(c["clause_id"]),
+                quote=c["text"],
+            )
+            for c in top_chunks
+        ]
+        summary_lines = [
+            f"Based on {c['clause_id']} (Page {c['page_number']} of {c['doc_name']}): {c['text']}"
+            for c in top_chunks
+        ]
+        return RagAnswer(
+            answer="\n\n".join(summary_lines),
+            is_grounded=True,
+            refused=False,
+            citations=citations,
+            retrieved_chunks_count=len(retrieved_chunks),
+            provider_used="deterministic_extractive_demo",
+        )

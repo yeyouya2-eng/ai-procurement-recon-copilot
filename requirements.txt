@@ -1,0 +1,11 @@
+streamlit>=1.39.0
+pandas>=2.2.0
+openpyxl>=3.1.2
+pdfplumber>=0.11.0
+fpdf2>=2.7.9
+pydantic>=2.7.0
+google-genai>=1.0.0
+openai>=1.50.0
+rank-bm25>=0.2.2
+scikit-learn>=1.4.0
+python-dotenv>=1.0.1

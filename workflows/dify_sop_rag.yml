@@ -1,0 +1,61 @@
+app:
+  name: HK Procurement SOP Compliance Assistant
+  mode: workflow
+  description: Citation-enforced RAG workflow with explicit out-of-scope refusal guardrail.
+workflow:
+  graph:
+    nodes:
+      - id: start
+        data:
+          type: start
+          title: User Compliance Question
+          variables:
+            - variable: query
+              label: Compliance Question
+              type: text-input
+              required: true
+      - id: knowledge_retrieval
+        data:
+          type: knowledge-retrieval
+          title: Hybrid SOP Retrieval (BM25 + Semantic)
+          query_variable_selector: ["start", "query"]
+          retrieval_mode: multiple
+          top_k: 3
+          score_threshold: 0.14
+      - id: if_evidence_found
+        data:
+          type: if-else
+          title: Evidence Score >= Threshold?
+          conditions:
+            - variable_selector: ["knowledge_retrieval", "result"]
+              comparison_operator: not empty
+      - id: llm_grounded_answer
+        data:
+          type: llm
+          title: Citation-Enforced Answer Generator
+          model:
+            provider: google
+            name: gemini-3.5-flash-lite
+            completion_params:
+              temperature: 0.0
+          prompt_template:
+            - role: system
+              text: "Answer ONLY using retrieved SOP chunks. Output verbatim quote, doc_name, page_number, and clause_id. Refuse if insufficient."
+            - role: user
+              text: "{{#start.query#}}\n\nContext:\n{{#knowledge_retrieval.result#}}"
+      - id: refusal_template
+        data:
+          type: template-transform
+          title: Explicit Guardrail Refusal
+          template: "Insufficient evidence in uploaded SOP documents. Unable to verify policy rule."
+    edges:
+      - source: start
+        target: knowledge_retrieval
+      - source: knowledge_retrieval
+        target: if_evidence_found
+      - source: if_evidence_found
+        sourceHandle: "true"
+        target: llm_grounded_answer
+      - source: if_evidence_found
+        sourceHandle: "false"
+        target: refusal_template
