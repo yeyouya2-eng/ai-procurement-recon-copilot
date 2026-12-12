@@ -4,11 +4,15 @@
 
 **LLM Structured Extraction · Deterministic SQL/Python Reconciliation · Human-in-the-Loop Audit Trail · Anti-Hallucination SOP RAG**
 
-[![Streamlit](https://img.shields.io/badge/Streamlit-Web%20App-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/cloud)
+[![Live Demo](https://img.shields.io/badge/🚀%20Live%20Demo-Open%20Web%20App-00C853?style=for-the-badge)](https://ai-procurement-recon-copilot.onrender.com)
+[![Streamlit](https://img.shields.io/badge/Streamlit-Web%20App-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://ai-procurement-recon-copilot.onrender.com)
 [![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Gemini API](https://img.shields.io/badge/Gemini-3.5%20Flash%20Lite-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-Audit%20Ledger-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![n8n & Dify](https://img.shields.io/badge/Workflows-n8n%20%7C%20Dify-EA4B71?style=for-the-badge)](./workflows)
+
+**🌐 Live Interactive App:** [https://ai-procurement-recon-copilot.onrender.com](https://ai-procurement-recon-copilot.onrender.com)  
+<sub>*(Hosted on Render Free Tier — first load may take ~30–50s to wake up from idle; works both with live Gemini API and offline Demo mode.)*</sub>
 
 </div>
 
