@@ -1,98 +1,160 @@
-# Enterprise AI Quote Reconciliation & Compliance Copilot
+<div align="center">
 
-[![Streamlit App](https://img.shields.io/badge/Demo-Streamlit%20Ready-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/cloud)
-[![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+# 🛡️ Enterprise AI Quote Reconciliation & Compliance Copilot
 
-An enterprise-grade **AI Business Analysis, Procurement Operations & Financial Control** copilot designed for Hong Kong commercial, engineering, and financial operations workflows. It combines **LLM structured document extraction** with **deterministic Python/SQL reconciliation rules**, a **Human-in-the-Loop (HITL) audit ledger**, and a **citation-enforced anti-hallucination SOP RAG assistant** with automated evaluation.
+**LLM Structured Extraction · Deterministic SQL/Python Reconciliation · Human-in-the-Loop Audit Trail · Anti-Hallucination SOP RAG**
+
+[![Streamlit](https://img.shields.io/badge/Streamlit-Web%20App-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/cloud)
+[![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Gemini API](https://img.shields.io/badge/Gemini-3.5%20Flash%20Lite-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
+[![SQLite](https://img.shields.io/badge/SQLite-Audit%20Ledger-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![n8n & Dify](https://img.shields.io/badge/Workflows-n8n%20%7C%20Dify-EA4B71?style=for-the-badge)](./workflows)
+
+</div>
 
 ---
 
-## Why This Architecture?
+> **Built for Hong Kong Procurement, Finance Operations & Risk Analytics.**  
+> **Core Principle:** LLMs extract unstructured documents and explain policy clauses — **deterministic Python/SQL handles every dollar calculation**, and **humans sign off every flagged exception**.
 
-In real financial and procurement reconciliation, **LLMs must never perform arithmetic or silently auto-approve exceptions**. This system separates responsibilities cleanly:
+### 📊 Verified Benchmark Scorecard (18-Case Automated RAG Eval on `gemini-3.5-flash-lite`)
+
+| Metric | Result | Scope |
+| :--- | :---: | :--- |
+| **Retrieval Hit@3** | **93.3%** | 14 / 15 in-scope compliance clauses retrieved in Top 3 |
+| **Exact Clause + Page Citation** | **93.3%** | Exact `Clause X.Y` + PDF page number verified |
+| **Out-of-Scope Refusal Rate** | **100.0%** | 3 / 3 adversarial trap questions safely refused |
+| **Fabricated Policy Answers** | **0.0%** | Missed range query (`HK$35,000`) refused safely instead of hallucinating |
+
+---
+
+## 🖼️ Live Interface Walkthrough
+
+### 1. Automated Extraction & Dual-Benchmark Reconciliation (Module A)
+Uploads vendor quotations/invoices (**PDF, CSV, XLSX**), parses fields into `Pydantic` JSON via Gemini, and reconciles line-by-line against **Master PO Budgets** and **Historical Unit Prices** with live configurable company thresholds.
+
+![Reconciliation Dashboard](assets/01_recon_dashboard.jpg)
+
+---
+
+### 2. Line-by-Line & Bulk Human-in-the-Loop Sign-off
+Blocks auto-approval on `MEDIUM`/`HIGH` risks. Reviewers apply **Smart Defaults / Bulk Actions** or override **every individual line item** (`APPROVED` / `REJECTED` / `ESCALATED` + rationale) and pull exact SOP remediation clauses with one click.
+
+![HITL Line-by-Line Approval](assets/02_hitl_line_approval.jpg)
+
+---
+
+### 3. SQLite Audit Ledger, Custom Master PO Upload & Live RAG Eval
+Persists immutable line-level review logs (CSV exportable for 7-year compliance audits), supports uploading any company's own ERP **Master PO / Historical Price CSV**, and runs the **18-case RAG evaluation suite** live in-app.
+
+![Audit Trail and RAG Evaluation](assets/03_audit_and_eval.jpg)
+
+---
+
+## 🏗️ System Architecture
 
 ```mermaid
 flowchart LR
-    A["Vendor Quote / Invoice (PDF / CSV / XLSX)"] --> B["pdfplumber / Pandas Parser"]
-    B --> C["LLM Structured JSON Extraction (Gemini / DeepSeek / Fallback)"]
-    C --> D["Deterministic Python + SQL Rules vs SQLite Master PO"]
-    D -->|"PASS / LOW (<=5%)"| E["Eligible for Confirmation"]
-    D -->|"MEDIUM (5%-15%) / HIGH (>15% or Missing BRN/Approval)"| F["HITL Exception Gate (Approve / Reject / Escalate)"]
-    E --> G["SQLite Audit Trail (audit_logs + CSV Export)"]
-    F --> G
+    classDef intake fill:#EEF2FF,stroke:#4F46E5,color:#1E1B4B
+    classDef ai fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A
+    classDef rules fill:#FEF3C7,stroke:#D97706,color:#78350F
+    classDef hitl fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    classDef ok fill:#DCFCE7,stroke:#16A34A,color:#14532D
 
-    H["Enterprise Procurement SOP PDF"] --> I["Clause-Aware Chunker (Page + Clause ID)"]
-    I --> J["Hybrid Retriever (BM25 + TF-IDF)"]
-    J -->|"Score < Threshold"| K["Explicit Guardrail Refusal"]
-    J -->|"Score >= Threshold"| L["Grounded LLM Answer + Verbatim Page Citations"]
+    A["📄 Vendor Quote / Invoice<br/>(PDF · CSV · XLSX)"]:::intake --> B["🤖 Gemini JSON Extraction<br/>(Pydantic Schema)"]:::ai
+    B --> C["⚙️ Python + SQLite Rules<br/>vs PO Budget & Hist Price"]:::rules
+    C -->|"<= 5% Tolerance"| D["✅ PASS / LOW"]:::ok
+    C -->|"> 5% or Missing BRN / Approval"| E["🛑 HITL Line-by-Line Gate<br/>(Approve · Reject · Escalate)"]:::hitl
+    D --> F["🗄️ SQLite Audit Ledger<br/>(+ CSV Export)"]:::ok
+    E --> F
+
+    G["📘 Enterprise SOP PDF"]:::intake --> H["🔎 Hybrid RAG<br/>(BM25 + TF-IDF)"]:::rules
+    H -->|"Low Coverage"| I["🛡️ Guardrail Refusal"]:::hitl
+    H -->|"Grounded Match"| J["📌 Verbatim Clause & Page<br/>Answer"]:::ai
 ```
 
 ---
 
-## Core Modules
+## ⚡ Why This Architecture Works in Real Enterprises
 
-### Module A: Structured Extraction + Deterministic Reconciliation + HITL
-- **Multi-format Intake**: Supports vendor quotation/invoice PDFs (`pdfplumber` text + table parsing) and CSV/Excel sheets (`pandas` + `openpyxl`).
-- **Schema-Validated Extraction**: Extracts `document_id`, `vendor_name`, `vendor_brn`, `po_number`, `approval_ref`, and `line_items` into strict `Pydantic` contracts (`src/models.py`) via Gemini (`gemini-3.5-flash-lite`), DeepSeek, OpenAI-compatible APIs, or offline deterministic fallback.
-- **Company-Configurable Rules & Custom Master DB**:
-  - Sidebar thresholds (`BRN Mandatory Above`, `Pre-Approval Ref Above`, `Auto-Pass Tolerance <= %`, `High-Risk Escalation > %`) adapt to any enterprise procurement policy live.
-  - Supports uploading any company's own ERP Master PO / Historical Price CSV or Excel file directly into SQLite (`master_po_budgets`), alongside 3 pre-seeded Hong Kong demo POs.
-- **Deterministic SQL/Python Rule Engine (`src/recon_engine.py`)**:
-  - Checks HK BRN presence, Finance Controller Pre-Approval Ref, line arithmetic (`qty * unit_price == line_total`), unmatched PO item codes, and dual variance benchmarks (`vs_budget_pct` and `vs_hist_price_pct`).
-  - One-click **Module A -> Module B RAG Linkage** pulls exact triggered SOP clauses and remediation guidance for flagged exceptions.
-- **Line-by-Line & Bulk Human-in-the-Loop Audit Trail (`src/audit_repo.py`)**: Reviewers can override each line item individually (`APPROVED` / `REJECTED` / `ESCALATED` + per-line note) or apply bulk presets (`Smart Default`, `Approve/Reject/Escalate All`), persisting full line-level decisions to SQLite `audit_logs` with CSV export.
-
-### Module B: Anti-Hallucination Enterprise SOP RAG + Automated Evaluation
-- **Clause-Aware Indexing (`src/rag_engine.py`)**: Automatically splits uploaded SOP PDFs/TXT/MD into clause-level chunks preserving exact `doc_name`, `page_number`, and `clause_id`.
-- **Hybrid Retrieval (`BM25` + `TF-IDF` Cosine)**: Lightweight (<50MB memory footprint, ideal for Streamlit Cloud) and strong on exact numeric thresholds (`HK$50,000`, `15%`, `BRN`) plus semantic phrasing.
-- **Mandatory Citation & Refusal Guardrail**: Enforces verbatim excerpts + page/clause numbers, and explicitly refuses out-of-scope queries before LLM generation when lexical/semantic confidence fails coverage thresholds.
-- **Verified Benchmark Results (`scripts/run_eval.py` — 18 Test Cases on `gemini-3.5-flash-lite`)**:
-  - **Retrieval Hit@3 (15 in-scope cases)**: `93.3%` (14/15)
-  - **Exact Clause + Page Citation Accuracy**: `93.3%` (14/15)
-  - **Out-of-Scope Refusal Accuracy (3 trap cases)**: `100.0%` (3/3 — zero fabricated policy answers)
-  - *Error Analysis*: The single missed in-scope case (`EVAL-04`: `HK$35,000` range query against `HK$10,001–50,000`) was safely refused rather than hallucinated, highlighting numeric-range query expansion as a clear v2 enhancement.
-
-### Low-Code Orchestration Exports (`workflows/`)
-- `workflows/n8n_recon_workflow.json`: Importable n8n workflow mirroring the webhook -> PDF extract -> Gemini JSON -> deterministic compliance rule gate -> HITL email escalation pipeline.
-- `workflows/dify_sop_rag.yml`: Dify workflow DSL demonstrating hybrid retrieval + confidence branch + refusal template.
+| Component | What It Does | Why It Matters |
+| :--- | :--- | :--- |
+| **LLM Extraction (`src/llm_client.py`)** | Parses messy supplier PDFs into strict JSON (`Pydantic`) with offline fallback | Handles layout variety without brittle regex; zero crash if API spikes |
+| **Deterministic Engine (`src/recon_engine.py`)** | Checks HK 8-digit BRN, >HK$50k pre-approval, line arithmetic, unmatched PO codes, `vs_budget_pct` & `vs_hist_price_pct` | **Zero LLM arithmetic hallucination**; company thresholds editable live in UI |
+| **HITL Audit Trail (`src/audit_repo.py`)** | Line-by-line & bulk sign-off persisted to SQLite + CSV export | Enforces **Maker-Checker** governance & 7-year HK audit trail |
+| **Anti-Hallucination RAG (`src/rag_engine.py`)** | Clause-aware PDF chunking + Hybrid BM25/TF-IDF + coverage refusal guardrail | Lightweight (<50 MB, Streamlit Cloud friendly) & exact on numeric thresholds |
+| **Low-Code Exports (`workflows/`)** | Ready-to-import `n8n` JSON & `Dify` YAML blueprints | Mirrors the Python pipeline for no-code/low-code AI Operations teams |
 
 ---
 
-## Quick Start (Local)
+## 🚀 Quick Start & Deployment
+
+<details>
+<summary><b>💻 Run Locally (60 Seconds)</b></summary>
 
 ```bash
-# 1. Create and activate Python 3.10 virtual environment
+# 1. Create virtual environment & install lightweight dependencies
 python -m venv .venv
-.venv\Scripts\activate  # Windows PowerShell: .\.venv\Scripts\Activate.ps1
-
-# 2. Install dependencies
+.venv\Scripts\activate            # Windows PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# 3. Configure API key (optional; app also works in Offline Demo Mode)
-copy .env.example .env
-# Edit .env and set GEMINI_API_KEY or DEEPSEEK_API_KEY
+# 2. Configure API key (optional — works offline in 'demo' mode too)
+copy .env.example .env            # Add GEMINI_API_KEY or DEEPSEEK_API_KEY
 
-# 4. Seed SQLite master PO DB, sample quotes (PDF/CSV), and SOP PDF
+# 3. Seed demo SQLite DB & sample HK documents
 python scripts/seed_demo_data.py
 
-# 5. Run automated RAG evaluation
+# 4. Run 18-case automated RAG evaluation
 python scripts/run_eval.py
 
-# 6. Launch Streamlit UI
+# 5. Launch Streamlit web app
 streamlit run app.py
 ```
 
----
+</details>
 
-## Free Public Deployment (Streamlit Community Cloud)
+<details>
+<summary><b>☁️ Free Public Deployment (Streamlit Community Cloud)</b></summary>
 
-1. Push this repository to GitHub (ensure `.env` is excluded via `.gitignore`).
-2. Go to [share.streamlit.io](https://share.streamlit.io), select your repo, and set Main file path to `app.py`.
-3. Under **App Settings -> Secrets**, paste:
+1. Open [share.streamlit.io](https://share.streamlit.io) → **New app** → select `yeyouya2-eng/ai-procurement-recon-copilot` (`main` / `app.py`).
+2. Add Secrets under **Advanced settings**:
    ```toml
    LLM_PROVIDER = "gemini"
    GEMINI_API_KEY = "your_key_here"
    GEMINI_MODEL = "gemini-3.5-flash-lite"
    ```
-4. Deploy — your live interactive URL will be ready in ~1 minute.
+3. Click **Deploy** — live interactive URL ready in ~1 minute.
+
+</details>
+
+<details>
+<summary><b>📁 Repository Structure</b></summary>
+
+```text
+ai-procurement-recon-copilot/
+├── app.py                        # Streamlit 3-tab interactive web app
+├── assets/                       # Real UI walkthrough screenshots
+├── src/
+│   ├── config.py                 # .env & Streamlit Secrets loader
+│   ├── models.py                 # Pydantic schemas for Quotes, Findings & Citations
+│   ├── doc_parser.py             # pdfplumber & CSV/Excel parsers + deterministic fallback
+│   ├── llm_client.py             # Gemini / DeepSeek / OpenAI adapter + retry & refusal guardrails
+│   ├── recon_engine.py           # Deterministic SQL + Python reconciliation & configurable rules
+│   ├── audit_repo.py             # SQLite Master PO uploader & HITL audit log repository
+│   └── rag_engine.py             # Clause-aware chunking + Hybrid BM25/TF-IDF retriever
+├── scripts/
+│   ├── seed_demo_data.py         # Generates SQLite DB, sample quotes (PDF/CSV) & 5-page SOP PDF
+│   ├── run_eval.py               # 18-case automated RAG evaluation benchmark
+│   └── verify_e2e.py             # End-to-end automated regression smoke tests
+└── workflows/
+    ├── n8n_recon_workflow.json   # Importable n8n automation workflow
+    └── dify_sop_rag.yml          # Dify citation-enforced RAG workflow DSL
+```
+
+</details>
+
+---
+
+<div align="center">
+<sub>Built by <b>Yongyi YE</b> · MSc Data Analytics & Business Economics (Distinction), HKBU · Microsoft PL-300 Certified</sub>
+</div>
