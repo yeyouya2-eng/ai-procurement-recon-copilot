@@ -628,9 +628,7 @@ with tab_rag:
             if detected_amts:
                 fmt_amts = ", ".join(f"HK${a:,.0f}" for a in detected_amts)
                 st.caption(
-                    _md_safe(
-                        f"✨ **v2 Interval Matcher active:** Detected query amount(s) `{fmt_amts}` matched against document-extracted `(min, max)` clause bounds."
-                    )
+                    f"✨ **v2 Interval Matcher active:** Detected query amount(s) `{fmt_amts}` matched against document-extracted `(min, max)` clause bounds."
                 )
 
         if ans.refused:

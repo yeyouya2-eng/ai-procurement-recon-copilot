@@ -73,12 +73,19 @@ flowchart LR
 
 ---
 
-## 🖼️ Early UI Snapshots
+## 🖼️ Live 4-Tab Interface Walkthrough
 
-<sub>*(Representative screenshots of the Reconciliation, Line-by-Line HITL Sign-off, and Audit/Eval views; launch the live app above for the full 4-tab layout including 3-Quote Bid Comparison and Executive BI charts.)*</sub>
+### 1. Single-Quote Extraction, Variance & Anti-Splitting Audit (Tab 1)
+![Tab 1 Quote Reconciliation](assets/01_tab1_quote_recon.jpg)
 
-![Reconciliation Dashboard](assets/01_recon_dashboard.jpg)
-![HITL Line-by-Line Approval](assets/02_hitl_line_approval.jpg)
+### 2. Multi-Vendor 3-Quote Competitive Bid Comparison (Tab 2)
+![Tab 2 3-Quote Bid Comparison](assets/02_tab2_3bid_comparison.jpg)
+
+### 3. Citation-Enforced Anti-Hallucination SOP Q&A (Tab 3)
+![Tab 3 SOP Compliance Q&A](assets/03_tab3_sop_rag_qa.jpg)
+
+### 4. Executive BI Risk Dashboard & 25-Case A/B Eval Lab (Tab 4)
+![Tab 4 Executive BI Dashboard](assets/04_tab4_executive_bi.jpg)
 
 ---
 
