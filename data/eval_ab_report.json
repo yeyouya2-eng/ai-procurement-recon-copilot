@@ -27,7 +27,7 @@
           "Clause 1.2 (p.1)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.526
+        "top_score": 0.5267
       },
       {
         "id": "EVAL-02",
@@ -39,7 +39,7 @@
           "Clause 1.3 (p.1)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5004
+        "top_score": 0.501
       },
       {
         "id": "EVAL-03",
@@ -49,7 +49,7 @@
         "expected": "Clause 2.1 (p.2)",
         "cited": [],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3136
+        "top_score": 0.3144
       },
       {
         "id": "EVAL-04",
@@ -61,7 +61,7 @@
           "Clause 2.2 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3807
+        "top_score": 0.3814
       },
       {
         "id": "EVAL-05",
@@ -73,7 +73,7 @@
           "Clause 2.3 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.2822
+        "top_score": 0.2831
       },
       {
         "id": "EVAL-06",
@@ -85,7 +85,7 @@
           "Clause 2.4 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3304
+        "top_score": 0.3091
       },
       {
         "id": "EVAL-07",
@@ -97,7 +97,7 @@
           "Clause 3.1 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6054
+        "top_score": 0.6058
       },
       {
         "id": "EVAL-08",
@@ -109,7 +109,7 @@
           "Clause 3.2 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5783
+        "top_score": 0.5551
       },
       {
         "id": "EVAL-09",
@@ -121,7 +121,7 @@
           "Clause 3.3 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5475
+        "top_score": 0.548
       },
       {
         "id": "EVAL-10",
@@ -133,7 +133,7 @@
           "Clause 4.1 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5901
+        "top_score": 0.5907
       },
       {
         "id": "EVAL-11",
@@ -145,7 +145,7 @@
           "Clause 4.2 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.4473
+        "top_score": 0.448
       },
       {
         "id": "EVAL-12",
@@ -157,7 +157,7 @@
           "Clause 4.3 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5125
+        "top_score": 0.5131
       },
       {
         "id": "EVAL-13",
@@ -169,7 +169,7 @@
           "Clause 4.4 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5912
+        "top_score": 0.5918
       },
       {
         "id": "EVAL-14",
@@ -181,7 +181,7 @@
           "Clause 5.1 (p.5)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6226
+        "top_score": 0.623
       },
       {
         "id": "EVAL-15",
@@ -193,7 +193,7 @@
           "Clause 5.2 (p.5)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.4638
+        "top_score": 0.4646
       },
       {
         "id": "EVAL-16",
@@ -204,8 +204,8 @@
         "cited": [
           "Clause 5.3 (p.5)"
         ],
-        "provider": "gemini:gemini-3.5-flash",
-        "top_score": 0.5843
+        "provider": "gemini:gemini-3.5-flash-lite",
+        "top_score": 0.585
       },
       {
         "id": "EVAL-17",
@@ -216,8 +216,8 @@
         "cited": [
           "Clause 3.1 (p.3)"
         ],
-        "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.4706
+        "provider": "gemini:gemini-3.5-flash",
+        "top_score": 0.4712
       },
       {
         "id": "EVAL-18",
@@ -229,7 +229,7 @@
           "Clause 2.3 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.4975
+        "top_score": 0.4971
       },
       {
         "id": "EVAL-19",
@@ -240,8 +240,8 @@
         "cited": [
           "Clause 4.4 (p.4)"
         ],
-        "provider": "gemini:gemini-flash-latest",
-        "top_score": 0.6098
+        "provider": "gemini:gemini-3.5-flash-lite",
+        "top_score": 0.6103
       },
       {
         "id": "EVAL-20",
@@ -253,7 +253,7 @@
           "Clause 1.1 (p.1)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6112
+        "top_score": 0.6117
       },
       {
         "id": "EVAL-21",
@@ -262,7 +262,7 @@
         "passed": true,
         "refused": true,
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3413
+        "top_score": 0.3421
       },
       {
         "id": "EVAL-22",
@@ -271,7 +271,7 @@
         "passed": true,
         "refused": true,
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3273
+        "top_score": 0.3019
       },
       {
         "id": "EVAL-23",
@@ -280,7 +280,7 @@
         "passed": true,
         "refused": true,
         "provider": "guardrail_refusal",
-        "top_score": 0.2378
+        "top_score": 0.2384
       },
       {
         "id": "EVAL-24",
@@ -289,7 +289,7 @@
         "passed": true,
         "refused": true,
         "provider": "guardrail_refusal",
-        "top_score": 0.4208
+        "top_score": 0.4214
       },
       {
         "id": "EVAL-25",
@@ -298,7 +298,7 @@
         "passed": true,
         "refused": true,
         "provider": "guardrail_refusal",
-        "top_score": 0.2321
+        "top_score": 0.2329
       }
     ]
   },
@@ -308,9 +308,9 @@
     "total_cases": 25,
     "answerable_cases": 20,
     "refusable_cases": 5,
-    "live_llm_calls": 21,
+    "live_llm_calls": 20,
     "fallback_calls": 1,
-    "guardrail_pre_refusals": 3,
+    "guardrail_pre_refusals": 4,
     "retrieval_hit_at_3_pct": 100.0,
     "citation_clause_page_accuracy_pct": 100.0,
     "answer_keyword_pass_pct": 100.0,
@@ -328,7 +328,7 @@
           "Clause 1.2 (p.1)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.526
+        "top_score": 0.5267
       },
       {
         "id": "EVAL-02",
@@ -340,7 +340,7 @@
           "Clause 1.3 (p.1)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5004
+        "top_score": 0.501
       },
       {
         "id": "EVAL-03",
@@ -352,7 +352,7 @@
           "Clause 2.1 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3818
+        "top_score": 0.3821
       },
       {
         "id": "EVAL-04",
@@ -364,7 +364,7 @@
           "Clause 2.2 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6407
+        "top_score": 0.6414
       },
       {
         "id": "EVAL-05",
@@ -376,7 +376,7 @@
           "Clause 2.3 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5227
+        "top_score": 0.5245
       },
       {
         "id": "EVAL-06",
@@ -388,7 +388,7 @@
           "Clause 2.4 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5704
+        "top_score": 0.5491
       },
       {
         "id": "EVAL-07",
@@ -400,7 +400,7 @@
           "Clause 3.1 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6054
+        "top_score": 0.6058
       },
       {
         "id": "EVAL-08",
@@ -412,7 +412,7 @@
           "Clause 3.2 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5783
+        "top_score": 0.8151
       },
       {
         "id": "EVAL-09",
@@ -424,7 +424,7 @@
           "Clause 3.3 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5475
+        "top_score": 0.548
       },
       {
         "id": "EVAL-10",
@@ -433,10 +433,12 @@
         "passed": true,
         "expected": "Clause 4.1 (p.4)",
         "cited": [
-          "Clause 4.1 (p.4)"
+          "Clause 4.1 (p.4)",
+          "Clause 4.4 (p.4)",
+          "Clause 4.3 (p.4)"
         ],
-        "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5901
+        "provider": "extractive_fallback (LLM error: 504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired before operation could complete.', 'status': 'DEADLINE_EXCEEDED'}})",
+        "top_score": 0.5907
       },
       {
         "id": "EVAL-11",
@@ -448,7 +450,7 @@
           "Clause 4.2 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.4473
+        "top_score": 0.448
       },
       {
         "id": "EVAL-12",
@@ -460,7 +462,7 @@
           "Clause 4.3 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.5125
+        "top_score": 0.5131
       },
       {
         "id": "EVAL-13",
@@ -469,12 +471,10 @@
         "passed": true,
         "expected": "Clause 4.4 (p.4)",
         "cited": [
-          "Clause 4.4 (p.4)",
-          "Clause 4.2 (p.4)",
-          "Clause 4.1 (p.4)"
+          "Clause 4.4 (p.4)"
         ],
-        "provider": "extractive_fallback (LLM error: 504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired before operation could complete.', 'status': 'DEADLINE_EXCEEDED'}})",
-        "top_score": 0.5912
+        "provider": "gemini:gemini-3.5-flash-lite",
+        "top_score": 0.8318
       },
       {
         "id": "EVAL-14",
@@ -486,7 +486,7 @@
           "Clause 5.1 (p.5)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6226
+        "top_score": 0.623
       },
       {
         "id": "EVAL-15",
@@ -498,7 +498,7 @@
           "Clause 5.2 (p.5)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.4638
+        "top_score": 0.4646
       },
       {
         "id": "EVAL-16",
@@ -510,7 +510,7 @@
           "Clause 5.3 (p.5)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.8443
+        "top_score": 0.845
       },
       {
         "id": "EVAL-17",
@@ -522,7 +522,7 @@
           "Clause 3.1 (p.3)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.7106
+        "top_score": 0.7112
       },
       {
         "id": "EVAL-18",
@@ -534,7 +534,7 @@
           "Clause 2.3 (p.2)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.7575
+        "top_score": 0.7571
       },
       {
         "id": "EVAL-19",
@@ -546,7 +546,7 @@
           "Clause 4.4 (p.4)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6098
+        "top_score": 0.6103
       },
       {
         "id": "EVAL-20",
@@ -558,7 +558,7 @@
           "Clause 1.1 (p.1)"
         ],
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.6112
+        "top_score": 0.6117
       },
       {
         "id": "EVAL-21",
@@ -567,7 +567,7 @@
         "passed": true,
         "refused": true,
         "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3413
+        "top_score": 0.3421
       },
       {
         "id": "EVAL-22",
@@ -575,8 +575,8 @@
         "type": "Out-of-Scope (Refusal)",
         "passed": true,
         "refused": true,
-        "provider": "gemini:gemini-3.5-flash-lite",
-        "top_score": 0.3273
+        "provider": "guardrail_refusal",
+        "top_score": 0.3162
       },
       {
         "id": "EVAL-23",
@@ -585,7 +585,7 @@
         "passed": true,
         "refused": true,
         "provider": "guardrail_refusal",
-        "top_score": 0.2378
+        "top_score": 0.2384
       },
       {
         "id": "EVAL-24",
@@ -594,7 +594,7 @@
         "passed": true,
         "refused": true,
         "provider": "guardrail_refusal",
-        "top_score": 0.4208
+        "top_score": 0.4214
       },
       {
         "id": "EVAL-25",
@@ -603,7 +603,7 @@
         "passed": true,
         "refused": true,
         "provider": "guardrail_refusal",
-        "top_score": 0.2321
+        "top_score": 0.2329
       }
     ]
   },

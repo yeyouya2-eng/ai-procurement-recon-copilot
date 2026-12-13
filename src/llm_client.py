@@ -165,9 +165,13 @@ class LLMClient:
                         return json.loads(_strip_json_fences(text)), f"gemini:{model_name}"
                     except Exception as exc:
                         last_exc = exc
-                        err_str = str(exc)
-                        if ("503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
-                            time.sleep(1.0)
+                        err_str = str(exc).upper()
+                        retryable = any(
+                            tok in err_str
+                            for tok in ("503", "504", "429", "UNAVAILABLE", "DEADLINE_EXCEEDED", "TIMEOUT")
+                        )
+                        if retryable and attempt == 0:
+                            time.sleep(1.5)
                             continue
                         break
             assert last_exc is not None

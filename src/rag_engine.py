@@ -41,12 +41,18 @@ def _parse_amount(num_str: str, suffix: str = "") -> float:
 
 
 def extract_query_amounts(text: str) -> list[float]:
-    """Extract explicit currency amounts (e.g. HK$35,000, $120k, HKD 8,500) from a user query."""
-    matches = re.findall(rf"{_CURRENCY_PREFIX}\s*{_AMOUNT_CORE}", text.lower())
+    """Extract explicit currency amounts (e.g. HK$35,000, $120k, exceeding HK$50,000) from a user query."""
+    pat = re.compile(
+        rf"(exceeding|exceeds|above|over|more\s+than|greater\s+than|>)?\s*{_CURRENCY_PREFIX}\s*{_AMOUNT_CORE}"
+    )
     amounts: list[float] = []
-    for num_str, suffix in matches:
+    for m in pat.finditer(text.lower()):
+        qualifier = (m.group(1) or "").strip()
         try:
-            amounts.append(_parse_amount(num_str, suffix))
+            val = _parse_amount(m.group(2), m.group(3) or "")
+            if qualifier:
+                val += 0.01
+            amounts.append(val)
         except ValueError:
             continue
     return amounts
@@ -101,9 +107,9 @@ def extract_currency_ranges(text: str) -> list[tuple[float, float]]:
             ranges.append((0.0, hi))
             consumed_spans.append(m.span())
 
-    # 3. Lower-bounded open intervals: "exceeding HK$250,000", "above HK$5,000", "over HK$50,000"
+    # 3. Lower-bounded open intervals: "exceeding/exceeds HK$250,000", "above HK$5,000", "over HK$50,000"
     lower_pat = re.compile(
-        rf"(?:exceeding|above|over|more\s+than|greater\s+than|>)\s*{_CURRENCY_PREFIX}\s*{_AMOUNT_CORE}"
+        rf"(?:exceeding|exceeds|above|over|more\s+than|greater\s+than|>)\s*{_CURRENCY_PREFIX}\s*{_AMOUNT_CORE}"
     )
     for m in lower_pat.finditer(t):
         if not _overlaps(m.span()):

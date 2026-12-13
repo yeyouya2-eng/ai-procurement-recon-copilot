@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 from pathlib import Path
 
@@ -40,6 +41,8 @@ st.set_page_config(
     page_icon="🛡️",
     layout="wide",
 )
+
+IS_PUBLIC_CLOUD = bool(os.getenv("RENDER") or os.getenv("STREAMLIT_SHARING_MODE"))
 
 if not DB_PATH.exists():
     seed_demo_main()
@@ -737,12 +740,18 @@ with tab_bi:
         st.session_state["eval_ab_report"] = json.loads(AB_REPORT_PATH.read_text(encoding="utf-8"))
 
     with st.expander("⚙️ Developer Live Re-run (triggers ~45 LLM API calls — recommended locally)", expanded=False):
-        st.caption("Public visitors view the verified pre-computed Gemini benchmark snapshot below to avoid free-tier API rate-limit throttling.")
-        if st.button("▶️ Re-run Live 25-Case v1 vs v2 A/B Eval Suite"):
-            with st.spinner("Running 25-case A/B evaluation..."):
-                st.session_state["eval_ab_report"] = run_ab_evaluation(
-                    provider_override=config.provider, save_snapshot=True
-                )
+        if IS_PUBLIC_CLOUD and not user_api_key:
+            st.info(
+                "On the shared public demo, batch re-running ~45 API calls is locked to protect free-tier quota. "
+                "Paste your own API key in the sidebar (or run `python scripts/run_eval.py` locally) to trigger a live batch re-run."
+            )
+        else:
+            st.caption("Triggers 25-case v1 vs v2 A/B evaluation (~44 LLM calls).")
+            if st.button("▶️ Re-run Live 25-Case v1 vs v2 A/B Eval Suite"):
+                with st.spinner("Running 25-case A/B evaluation..."):
+                    st.session_state["eval_ab_report"] = run_ab_evaluation(
+                        provider_override=config.provider, save_snapshot=not IS_PUBLIC_CLOUD
+                    )
 
     if "eval_ab_report" in st.session_state:
         ab = st.session_state["eval_ab_report"]
@@ -842,14 +851,19 @@ with tab_bi:
             key="master_po_uploader",
         )
     with col_u2:
-        replace_mode = st.checkbox("Replace existing rows", value=False)
+        replace_mode = st.checkbox(
+            "Replace existing rows",
+            value=False,
+            disabled=IS_PUBLIC_CLOUD,
+            help="Append-only on shared public cloud demo so built-in PO1001–PO1004 remain intact for other visitors.",
+        )
         if custom_budget_file is not None and st.button("📥 Import to SQLite Master DB"):
             try:
                 if custom_budget_file.name.lower().endswith((".xlsx", ".xls")):
                     up_df = pd.read_excel(custom_budget_file)
                 else:
                     up_df = pd.read_csv(custom_budget_file)
-                count = import_master_budgets_df(up_df, replace_existing=replace_mode)
+                count = import_master_budgets_df(up_df, replace_existing=replace_mode and not IS_PUBLIC_CLOUD)
                 st.success(f"Imported {count} Master PO rows into SQLite!")
                 st.rerun()
             except Exception as exc:

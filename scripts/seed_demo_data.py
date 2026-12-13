@@ -493,7 +493,7 @@ def generate_sop_pdf(samples_dir: Path = SAMPLES_DIR) -> None:
                 ("Clause 2.1 Micro-Purchases (Up to HK$10,000)", "Transactions with a total value of HK$10,000 or below require at least one written quotation and approval by the Department Manager."),
                 ("Clause 2.2 Standard Purchases (HK$10,001 to HK$50,000)", "Transactions above HK$10,000 and up to HK$50,000 require at least two comparable vendor quotations and joint sign-off by the Department Manager and Procurement Lead."),
                 ("Clause 2.3 Major Purchases (HK$50,001 to HK$250,000)", "Transactions exceeding HK$50,000 and up to HK$250,000 require at least three competitive quotations, a formal Pre-Approval Reference ID (Approval Ref) issued prior to commitment, and sign-off by the Finance Controller."),
-                ("Clause 2.4 Executive & Tender Committee (> HK$250,000)", "Any single contract, quotation, or cumulative Purchase Order exceeding HK$250,000 must be reviewed by the Tender Committee and countersigned by the Chief Financial Officer (CFO) before binding commitment."),
+                ("Clause 2.4 Executive & Tender Committee (> HK$250,000)", "Any single contract, quotation, or cumulative Purchase Order exceeding HK$250,000 must be reviewed by the Tender Committee and countersigned by the Chief Financial Officer (CFO), bearing an executive Pre-Approval Reference ID prefixed with 'TC-' or 'CFO-' before binding commitment."),
             ],
         ),
         (
