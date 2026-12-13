@@ -26,6 +26,7 @@ class ReconRules:
     low_tol_pct: float = 5.0
     high_tol_pct: float = 15.0
     arithmetic_tol_hkd: float = 1.0
+    split_window_days: int = 7
 
 RECON_SQL_QUERY = """
 SELECT
@@ -68,7 +69,7 @@ SELECT log_id, po_number, document_name, total_quoted, created_at
 FROM audit_logs
 WHERE LOWER(vendor_name) = LOWER(?)
   AND UPPER(decision) != 'REJECTED'
-  AND datetime(created_at) >= datetime(?, '-7 days')
+  AND datetime(created_at) >= datetime(?, ?)
   AND datetime(created_at) <= datetime(?, '+1 day')
 ORDER BY created_at DESC
 """
@@ -77,18 +78,20 @@ ORDER BY created_at DESC
 def fetch_recent_vendor_orders(
     vendor_name: str,
     reference_date: str | None = None,
+    window_days: int = 7,
     db_path: Path = DB_PATH,
 ) -> list[dict[str, Any]]:
-    """Query recent non-rejected quotes within 7 days of the quote issue_date (or current date)."""
+    """Query recent non-rejected quotes within N days of the quote issue_date (or current date)."""
     if not vendor_name or not db_path.exists():
         return []
     anchor = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     if reference_date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", reference_date.strip()):
         anchor = f"{reference_date.strip()} 23:59:59"
+    offset_expr = f"-{max(1, int(window_days))} days"
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
-        rows = conn.execute(SPLIT_ORDER_SQL_QUERY, (vendor_name.strip(), anchor, anchor)).fetchall()
+        rows = conn.execute(SPLIT_ORDER_SQL_QUERY, (vendor_name.strip(), anchor, offset_expr, anchor)).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -256,7 +259,10 @@ def reconcile_quote(
     # --- 1b. Cross-Order Anti-Splitting Fraud Check (SOP Clause 5.3) ---
     if not competitive_bidding and total_quoted <= rules.approval_threshold_hkd and not quote.approval_ref:
         recent_orders = fetch_recent_vendor_orders(
-            quote.vendor_name, reference_date=quote.issue_date, db_path=db_path
+            quote.vendor_name,
+            reference_date=quote.issue_date,
+            window_days=rules.split_window_days,
+            db_path=db_path,
         )
         prior_sum = round(sum(float(r["total_quoted"]) for r in recent_orders), 2)
         cumulative_total = round(prior_sum + total_quoted, 2)
@@ -278,7 +284,7 @@ def reconcile_quote(
                     ),
                     explanation=(
                         f"Single quote ({total_quoted:,.2f} HKD) sits below HK${rules.approval_threshold_hkd:,.0f}, "
-                        f"but cumulative 7-day total with prior order(s) [{prior_ids}] ({prior_sum:,.2f} HKD) "
+                        f"but cumulative {rules.split_window_days}-day total with prior order(s) [{prior_ids}] ({prior_sum:,.2f} HKD) "
                         f"reaches {cumulative_total:,.2f} HKD without Finance Controller Approval Ref."
                     ),
                     sop_clause_ref="Clause 5.3 & Clause 2.3",

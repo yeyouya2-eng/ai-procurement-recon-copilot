@@ -116,12 +116,21 @@ with st.sidebar:
             step=1.0,
             help="Strictly GREATER than this % triggers HIGH risk; between Tolerance and this % is MEDIUM.",
         )
+        split_days = st.slider(
+            "Anti-Splitting Lookback Window (Days)",
+            min_value=1,
+            max_value=30,
+            value=7,
+            step=1,
+            help="Cumulative window (e.g. 7-day weekly or 30-day monthly audit cycle) to detect split-order threshold circumvention.",
+        )
         active_rules = ReconRules(
             brn_threshold_hkd=float(brn_thresh),
             approval_threshold_hkd=float(appr_thresh),
             cfo_threshold_hkd=float(max(cfo_thresh, appr_thresh)),
             low_tol_pct=float(low_tol),
             high_tol_pct=float(max(high_tol, low_tol + 1.0)),
+            split_window_days=int(split_days),
         )
 
     st.divider()
@@ -162,16 +171,14 @@ with tab_recon:
             key="quote_uploader",
         )
     with col_sample:
-        sample_choice = st.selectbox(
-            "Or select built-in HK test case",
-            options=[
-                "None",
-                "sample_quote_anomaly_PO1001.pdf (High Risk: +24.5% spike, missing BRN & approval)",
-                "sample_quote_split_fraud_PO1004.csv (Fraud Alert: HK$29k + HK$32k split-order breach)",
-                "sample_quote_batch_PO1003.csv (High/Medium: Arithmetic error +7.8% price)",
-                "sample_quote_pass_PO1002.pdf (Clean Pass within tolerance)",
-            ],
-        )
+        sample_map = {
+            "None": None,
+            "PO1001 · High Risk PDF (+24.5% spike)": "sample_quote_anomaly_PO1001.pdf",
+            "PO1004 · Split-Order Fraud CSV": "sample_quote_split_fraud_PO1004.csv",
+            "PO1003 · Arithmetic Error CSV": "sample_quote_batch_PO1003.csv",
+            "PO1002 · Clean Pass PDF": "sample_quote_pass_PO1002.pdf",
+        }
+        sample_choice = st.selectbox("Or select built-in HK test case", options=list(sample_map.keys()))
 
     run_recon_btn = st.button("🚀 Run Extraction, Fraud & Budget Reconciliation", type="primary")
 
@@ -182,8 +189,8 @@ with tab_recon:
         if uploaded_quote is not None:
             file_bytes = uploaded_quote.getvalue()
             filename = uploaded_quote.name
-        elif sample_choice != "None":
-            sample_fname = sample_choice.split(" ")[0]
+        elif sample_map[sample_choice] is not None:
+            sample_fname = str(sample_map[sample_choice])
             sample_path = SAMPLES_DIR / sample_fname
             file_bytes = sample_path.read_bytes()
             filename = sample_fname
@@ -222,7 +229,7 @@ with tab_recon:
             st.error(
                 _md_safe(
                     "🚨 **ANTI-SPLITTING FRAUD ALERT (SOP Clause 5.3):** Although this single quote is below "
-                    f"HK${active_rules.approval_threshold_hkd:,.0f}, cumulative 7-day submissions from "
+                    f"HK${active_rules.approval_threshold_hkd:,.0f}, cumulative {active_rules.split_window_days}-day submissions from "
                     f"**{summary.vendor_name}** breach the approval threshold without Finance Controller sign-off!"
                 )
             )
