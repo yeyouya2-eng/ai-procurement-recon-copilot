@@ -66,7 +66,7 @@ flowchart LR
     D --> F["🗄️ SQLite Audit Ledger<br/>& Executive BI Dashboard"]:::ok
     E --> F
 
-    G["📘 Any Enterprise SOP PDF"]:::intake --> H["🔎 v2 Interval-Aware Hybrid RAG<br/>(BM25 + TF-IDF + Parsed $ Bounds)"]:::rules
+    G["📘 Any Enterprise SOP PDF"]:::intake --> H["🔎 v2 Lexical + Interval-Rule RAG<br/>(BM25 + TF-IDF + Parsed $ Bounds)"]:::rules
     H -->|"Low Coverage"| I["🛡️ Pre-LLM Refusal"]:::hitl
     H -->|"Candidate Chunks"| J["📌 Gemini + Verbatim Substring Verifier<br/>(Blocks Unverified Citations)"]:::ai
 ```
