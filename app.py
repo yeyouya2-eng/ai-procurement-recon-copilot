@@ -224,6 +224,17 @@ with tab_recon:
         if warn_msg:
             st.warning(warn_msg)
 
+        master_rows = fetch_master_po_rows(summary.po_number)
+        project_label = master_rows[0]["project_name"] if master_rows else "Unregistered PO Project"
+        dept_label = master_rows[0]["department"] if master_rows else "N/A"
+        st.info(
+            _md_safe(
+                f"🏢 **Vendor:** `{summary.vendor_name}` &nbsp;|&nbsp; "
+                f"📋 **PO & Project:** `{summary.po_number}` — {project_label} ({dept_label}) &nbsp;|&nbsp; "
+                f"📎 **Document:** `{summary.document_name}`"
+            )
+        )
+
         # Highlight split-order fraud prominently if triggered
         if any(f.rule_code == "SPLIT_ORDER_FRAUD" for f in summary.findings):
             st.error(
@@ -253,7 +264,6 @@ with tab_recon:
             with c_right:
                 st.markdown("**SQL Master PO Lookup & Anti-Splitting Fraud Query**")
                 st.code(RECON_SQL_QUERY.strip() + "\n\n-- Anti-Splitting Check:\n" + SPLIT_ORDER_SQL_QUERY.strip(), language="sql")
-                master_rows = fetch_master_po_rows(summary.po_number)
                 if master_rows:
                     st.dataframe(pd.DataFrame(master_rows), use_container_width=True)
                 else:
@@ -491,12 +501,15 @@ with tab_bids:
         comp = st.session_state["bid_comparison"]
         sc_df = pd.DataFrame(comp["scorecard"])
         mat_df = pd.DataFrame(comp["item_matrix"])
+        comp_po = comp.get("po_number", "")
+        comp_master = fetch_master_po_rows(comp_po)
+        comp_proj = comp_master[0]["project_name"] if comp_master else "Custom Tender"
 
         winner = comp["recommended_vendor"] or "None (All Flagged)"
         if comp["recommended_vendor"]:
-            st.success(f"🏆 **Recommended Compliant Award:** {winner}")
+            st.success(f"🏆 **Recommended Compliant Award (`{comp_po}` · {comp_proj}):** {winner}")
         else:
-            st.error("🛑 **Recommended Award:** None — all submitted bids failed compliance or scope checks.")
+            st.error(f"🛑 **Recommended Award (`{comp_po}` · {comp_proj}):** None — all submitted bids failed compliance or scope checks.")
 
         k1, k2, k3 = st.columns(3)
         compliant_df = sc_df[sc_df["compliance_status"] == "COMPLIANT"]
@@ -654,7 +667,11 @@ with tab_rag:
 with tab_bi:
     audit_df = load_audit_logs_df()
 
-    st.subheader("📈 Executive Risk & Cost Avoidance Dashboard (Live SQLite Telemetry)")
+    st.subheader("📈 Executive Risk & Cost Avoidance Dashboard (All Audited Projects)")
+    st.caption(
+        "Aggregated company-wide view across ALL reviewed POs and vendors stored in the SQLite Audit Ledger "
+        "(whereas Tab 1 inspects a single quote and Tab 2 compares competing bids for one PO)."
+    )
     total_audited = float(audit_df["total_quoted"].sum()) if not audit_df.empty else 0.0
     prevented_overcharge = (
         float(
@@ -700,14 +717,14 @@ with tab_bi:
                 alt.Chart(vendor_var)
                 .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(
-                    x=alt.X("variance_amount:Q", title="Cumulative Variance vs Budget (HKD)"),
+                    x=alt.X("variance_amount:Q", title="Total Over-Budget Amount (Quoted - Budget, HKD)"),
                     y=alt.Y("vendor_name:N", sort="-x", title="Vendor"),
                     color=alt.condition(
                         alt.datum.variance_amount > 0, alt.value("#EF4444"), alt.value("#10B981")
                     ),
                     tooltip=["vendor_name", "variance_amount"],
                 )
-                .properties(title="Cost Variance Exposure by Vendor", height=260)
+                .properties(title="Over-Budget Variance by Vendor (Quoted - Budget, HKD)", height=260)
             )
             st.altair_chart(c_var, use_container_width=True)
 
