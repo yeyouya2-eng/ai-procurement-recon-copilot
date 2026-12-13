@@ -485,15 +485,19 @@ with tab_bids:
         sc_df = pd.DataFrame(comp["scorecard"])
         mat_df = pd.DataFrame(comp["item_matrix"])
 
-        k1, k2, k3, k4 = st.columns(4)
         winner = comp["recommended_vendor"] or "None (All Flagged)"
-        k1.metric("🏆 Recommended Award", winner)
+        if comp["recommended_vendor"]:
+            st.success(f"🏆 **Recommended Compliant Award:** {winner}")
+        else:
+            st.error("🛑 **Recommended Award:** None — all submitted bids failed compliance or scope checks.")
+
+        k1, k2, k3 = st.columns(3)
         compliant_df = sc_df[sc_df["compliance_status"] == "COMPLIANT"]
         lowest_val = float(compliant_df["total_quoted_hkd"].min()) if not compliant_df.empty else 0.0
-        k2.metric("Lowest Compliant Bid", f"HK${lowest_val:,.0f}" if lowest_val else "N/A")
-        k3.metric("Spread vs Highest Bid", f"HK${comp['potential_savings_vs_highest']:,.0f}")
+        k1.metric("Lowest Compliant Bid", f"HK${lowest_val:,.0f}" if lowest_val else "N/A")
+        k2.metric("Spread vs Highest Bid", f"HK${comp['potential_savings_vs_highest']:,.0f}")
         disq_cnt = int((sc_df["compliance_status"] != "COMPLIANT").sum())
-        k4.metric("Disqualified / Held Bids", f"{disq_cnt} / {len(sc_df)}")
+        k3.metric("Disqualified / Held Bids", f"{disq_cnt} / {len(sc_df)}")
         if lowest_val > active_rules.cfo_threshold_hkd:
             st.info(
                 _md_safe(
