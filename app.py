@@ -25,7 +25,7 @@ from src.doc_parser import (
     parse_tabular_quote,
 )
 from src.llm_client import LLMClient
-from src.rag_engine import HybridSopRag, enrich_query_v2
+from src.rag_engine import HybridSopRag, extract_query_amounts
 from src.recon_engine import (
     RECON_SQL_QUERY,
     SPLIT_ORDER_SQL_QUERY,
@@ -43,6 +43,12 @@ st.set_page_config(
 
 if not DB_PATH.exists():
     seed_demo_main()
+
+
+@st.cache_resource
+def get_cached_default_rag() -> HybridSopRag:
+    """Cache the default SOP PDF chunks and BM25/TF-IDF index across Streamlit reruns."""
+    return HybridSopRag()
 
 
 def _severity_badge(sev: str) -> str:
@@ -88,6 +94,7 @@ with st.sidebar:
         )
         brn_thresh = st.number_input("BRN Mandatory Above (HKD)", min_value=0.0, value=5000.0, step=1000.0)
         appr_thresh = st.number_input("Pre-Approval Ref Above (HKD)", min_value=0.0, value=50000.0, step=5000.0)
+        cfo_thresh = st.number_input("CFO & Tender Committee Above (HKD)", min_value=0.0, value=250000.0, step=25000.0)
         low_tol = st.slider(
             "Auto-Pass Tolerance (<= %)",
             min_value=1.0,
@@ -107,6 +114,7 @@ with st.sidebar:
         active_rules = ReconRules(
             brn_threshold_hkd=float(brn_thresh),
             approval_threshold_hkd=float(appr_thresh),
+            cfo_threshold_hkd=float(max(cfo_thresh, appr_thresh)),
             low_tol_pct=float(low_tol),
             high_tol_pct=float(max(high_tol, low_tol + 1.0)),
         )
@@ -267,7 +275,7 @@ with tab_recon:
             col_act1, col_act2, col_act3 = st.columns(3)
             with col_act1:
                 if st.button("📖 Lookup SOP Policy (via RAG)", use_container_width=True):
-                    rag_linked = HybridSopRag()
+                    rag_linked = get_cached_default_rag()
                     clause_refs = [f.sop_clause_ref for f in flagged_items]
                     auto_query = (
                         "Summarize the exact SOP handling actions, approval level, and SLA required for these flagged items: "
@@ -461,9 +469,14 @@ with tab_bids:
         compliant_df = sc_df[sc_df["compliance_status"] == "COMPLIANT"]
         lowest_val = float(compliant_df["total_quoted_hkd"].min()) if not compliant_df.empty else 0.0
         k2.metric("Lowest Compliant Bid", f"HK${lowest_val:,.0f}" if lowest_val else "N/A")
-        k3.metric("Savings vs Highest Bid", f"HK${comp['potential_savings_vs_highest']:,.0f}")
+        k3.metric("Spread vs Highest Bid", f"HK${comp['potential_savings_vs_highest']:,.0f}")
         disq_cnt = int((sc_df["compliance_status"] != "COMPLIANT").sum())
         k4.metric("Disqualified / Held Bids", f"{disq_cnt} / {len(sc_df)}")
+        if lowest_val > active_rules.cfo_threshold_hkd:
+            st.info(
+                f"ℹ️ **Governance Gate (SOP Clause 2.4):** Lowest compliant bid (HK${lowest_val:,.0f}) exceeds "
+                f"HK${active_rules.cfo_threshold_hkd:,.0f}; submit recommended award to Tender Committee & CFO for countersignature."
+            )
 
         st.markdown("#### 📋 Vendor Compliance & Cost Ranking Scorecard")
         st.dataframe(
@@ -516,7 +529,7 @@ with tab_rag:
     with col_sop2:
         rag_mode = st.radio(
             "Retriever Strategy (Compare v1 vs v2 Live)",
-            options=["v2 Enriched (Numeric Tier + Synonyms)", "v1 Baseline (Pure BM25 + TF-IDF)"],
+            options=["v2 Interval-Aware (Document Range Index)", "v1 Lexical Baseline (BM25 + TF-IDF)"],
             index=0,
         )
         use_v2 = rag_mode.startswith("v2")
@@ -528,9 +541,9 @@ with tab_rag:
         rag_engine = HybridSopRag(sop_paths=[tmp_file])
         st.caption(f"Loaded custom SOP: `{sop_upload.name}` ({len(rag_engine.chunks)} indexed clauses).")
     else:
-        rag_engine = HybridSopRag()
+        rag_engine = get_cached_default_rag()
         st.caption(
-            f"Loaded built-in SOP: `HK_Procurement_Compliance_SOP_2026.pdf` "
+            f"Loaded cached SOP: `HK_Procurement_Compliance_SOP_2026.pdf` "
             f"({len(rag_engine.chunks)} indexed clauses across 5 pages)."
         )
 
@@ -563,9 +576,10 @@ with tab_rag:
             )
 
         if use_v2:
-            enriched_preview = enrich_query_v2(user_q.strip())
-            if enriched_preview != user_q.strip():
-                st.caption(f"✨ **v2 Query Enrichment applied:** `{enriched_preview}`")
+            detected_amts = extract_query_amounts(user_q.strip())
+            if detected_amts:
+                fmt_amts = ", ".join(f"HK${a:,.0f}" for a in detected_amts)
+                st.caption(f"✨ **v2 Interval Matcher active:** Detected query amount(s) `{fmt_amts}` matched against document-extracted `(min, max)` clause bounds.")
 
         if ans.refused:
             st.warning(f"🛡️ **Guardrail Refusal Triggered** (`{ans.provider_used}`)\n\n{ans.answer}")
@@ -581,15 +595,14 @@ with tab_rag:
                     f"> \"{cit.quote}\""
                 )
 
-        with st.expander("Inspect Hybrid Retrieval Scores (BM25 + TF-IDF)", expanded=False):
+        with st.expander("Inspect Hybrid Retrieval Scores (BM25 + TF-IDF + Interval Boost)", expanded=False):
             if retrieved:
-                st.dataframe(
-                    pd.DataFrame(retrieved)[
-                        ["clause_id", "page_number", "score", "bm25_sat", "tfidf_cos", "token_coverage", "text"]
-                    ],
-                    use_container_width=True,
-                    hide_index=True,
-                )
+                cols_show = [
+                    c
+                    for c in ["clause_id", "page_number", "score", "bm25_sat", "tfidf_cos", "range_boost", "token_coverage", "currency_ranges", "text"]
+                    if c in retrieved[0]
+                ]
+                st.dataframe(pd.DataFrame(retrieved)[cols_show], use_container_width=True, hide_index=True)
             else:
                 st.write("No matching chunks above minimum similarity floor.")
 
@@ -658,26 +671,35 @@ with tab_bi:
             st.altair_chart(c_var, use_container_width=True)
 
     st.divider()
-    st.subheader("🧪 25-Case RAG A/B Evaluation Lab: v1 Baseline vs v2 Numeric-Tier Enriched")
+    st.subheader("🧪 25-Case RAG A/B Evaluation Lab: v1 Lexical Baseline vs v2 Interval-Aware")
     st.caption(
-        "Compares pure lexical hybrid retrieval (v1) against v2 Numeric-Tier & Domain Synonym Enrichment "
-        "across 20 in-scope HK compliance cases (including HK$8.5k / $35k / $120k / $380k range queries) + 5 out-of-scope refusal traps."
+        "Compares pure lexical hybrid retrieval (v1) against v2 Document-Driven Numeric Interval Matching & Programmatic Verbatim Citation Verification "
+        "across 20 in-scope compliance cases + 5 domain-adjacent out-of-scope refusal traps."
     )
 
     if "eval_ab_report" not in st.session_state and AB_REPORT_PATH.exists():
         st.session_state["eval_ab_report"] = json.loads(AB_REPORT_PATH.read_text(encoding="utf-8"))
 
-    if st.button("▶️ Re-run Live 25-Case v1 vs v2 A/B Eval Suite"):
-        with st.spinner("Running 25-case A/B evaluation (v1 Baseline vs v2 Enriched)..."):
-            st.session_state["eval_ab_report"] = run_ab_evaluation(
-                provider_override=config.provider, save_snapshot=True
-            )
+    with st.expander("⚙️ Developer Live Re-run (triggers ~45 LLM API calls — recommended locally)", expanded=False):
+        st.caption("Public visitors view the verified pre-computed Gemini benchmark snapshot below to avoid free-tier API rate-limit throttling.")
+        if st.button("▶️ Re-run Live 25-Case v1 vs v2 A/B Eval Suite"):
+            with st.spinner("Running 25-case A/B evaluation..."):
+                st.session_state["eval_ab_report"] = run_ab_evaluation(
+                    provider_override=config.provider, save_snapshot=True
+                )
 
     if "eval_ab_report" in st.session_state:
         ab = st.session_state["eval_ab_report"]
         v1 = ab["v1_baseline"]
         v2 = ab["v2_enriched"]
         delta = ab["delta"]
+
+        st.caption(
+            f"Snapshot Telemetry — Provider: `{ab.get('provider_mode', 'gemini')}` | "
+            f"v2 Live LLM Calls: `{v2.get('live_llm_calls', 'N/A')}` | "
+            f"Fallback Calls: `{v2.get('fallback_calls', 0)}` | "
+            f"Pre-LLM Guardrail Refusals: `{v2.get('guardrail_pre_refusals', 'N/A')}`"
+        )
 
         e1, e2, e3, e4 = st.columns(4)
         e1.metric(
@@ -737,6 +759,9 @@ with tab_bi:
 
     st.divider()
     st.subheader("🧾 Human-in-the-Loop Audit Ledger (SQLite)")
+    st.caption(
+        "Note: On free cloud containers (Render ephemeral disk), SQLite resets on container restarts; production deployments bind to managed PostgreSQL."
+    )
     st.dataframe(audit_df, use_container_width=True, hide_index=True)
     csv_bytes = audit_df.to_csv(index=False).encode("utf-8-sig")
     st.download_button(

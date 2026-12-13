@@ -16,7 +16,7 @@
     },
     {
       "parameters": {
-        "operation": "text",
+        "operation": "pdf",
         "binaryPropertyName": "data"
       },
       "id": "node-extract-pdf",
@@ -44,7 +44,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Extract vendor_name, vendor_brn, po_number, approval_ref, grand_total, and line_items JSON strictly from: \" + $json.data\n    }]\n  }],\n  \"generationConfig\": {\n    \"temperature\": 0,\n    \"responseMimeType\": \"application/json\"\n  }\n}"
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Extract vendor_name, vendor_brn, po_number, approval_ref, grand_total, and line_items JSON strictly from: \" + $json.text\n    }]\n  }],\n  \"generationConfig\": {\n    \"temperature\": 0,\n    \"responseMimeType\": \"application/json\"\n  }\n}"
       },
       "id": "node-llm-extract",
       "name": "Gemini Structured JSON Extraction",
@@ -54,7 +54,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const quote = JSON.parse($input.first().json.candidates[0].content.parts[0].text);\nconst findings = [];\nlet maxSeverity = 'PASS';\n\nif ((quote.grand_total || 0) > 5000 && !quote.vendor_brn) {\n  findings.push({ rule: 'MISSING_BRN', severity: 'HIGH', clause: 'Clause 3.1' });\n  maxSeverity = 'HIGH';\n}\nif ((quote.grand_total || 0) > 50000 && !quote.approval_ref) {\n  findings.push({ rule: 'MISSING_APPROVAL_REF', severity: 'HIGH', clause: 'Clause 2.3 & 3.2' });\n  maxSeverity = 'HIGH';\n}\n\nreturn [{ json: { quote, findings, maxSeverity, requiresHumanReview: maxSeverity === 'HIGH' || maxSeverity === 'MEDIUM' } }];"
+        "jsCode": "const quote = JSON.parse($input.first().json.candidates[0].content.parts[0].text);\nconst findings = [];\nlet maxSeverity = 'PASS';\n\nif ((quote.grand_total || 0) > 5000 && !quote.vendor_brn) {\n  findings.push({ rule: 'MISSING_BRN', severity: 'HIGH', clause: 'Clause 3.1' });\n  maxSeverity = 'HIGH';\n}\nif ((quote.grand_total || 0) > 250000 && (!quote.approval_ref || !/^(TC-|CFO-)/i.test(quote.approval_ref))) {\n  findings.push({ rule: 'MISSING_CFO_TENDER_APPROVAL', severity: 'HIGH', clause: 'Clause 2.4 & 3.2' });\n  maxSeverity = 'HIGH';\n} else if ((quote.grand_total || 0) > 50000 && !quote.approval_ref) {\n  findings.push({ rule: 'MISSING_APPROVAL_REF', severity: 'HIGH', clause: 'Clause 2.3 & 3.2' });\n  maxSeverity = 'HIGH';\n}\n\nreturn [{ json: { quote, findings, maxSeverity, requiresHumanReview: maxSeverity === 'HIGH' || maxSeverity === 'MEDIUM' } }];"
       },
       "id": "node-recon-rules",
       "name": "Deterministic Compliance & Variance Rules",

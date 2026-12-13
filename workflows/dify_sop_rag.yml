@@ -1,3 +1,5 @@
+# Reference Architecture Blueprint (Dify Workflow Graph Specification)
+# Illustrates node topology for Hybrid SOP Retrieval -> Confidence Gate -> Verbatim Citation LLM / Guardrail Refusal.
 app:
   name: HK Procurement SOP Compliance Assistant
   mode: workflow

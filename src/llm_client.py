@@ -69,6 +69,62 @@ def _strip_json_fences(raw: str) -> str:
     return cleaned.strip()
 
 
+def _norm_for_quote_check(text: str) -> str:
+    """Normalize punctuation and whitespace for deterministic verbatim quote verification."""
+    return re.sub(r"[^a-z0-9$%.]+", " ", text.lower()).strip()
+
+
+def verify_citations_against_chunks(
+    citations: list[CitationItem],
+    retrieved_chunks: list[dict[str, Any]],
+) -> list[CitationItem]:
+    """
+    Programmatically verify every LLM-returned citation against the retrieved source chunks.
+    Drops any citation whose clause_id, page_number, or quote text cannot be grounded in context.
+    """
+    verified: list[CitationItem] = []
+    for cit in citations:
+        norm_quote = _norm_for_quote_check(cit.quote)
+        if len(norm_quote) < 15:
+            continue
+
+        for ch in retrieved_chunks:
+            page_ok = int(ch["page_number"]) == int(cit.page_number)
+            c_id = str(ch["clause_id"]).lower()
+            cit_id = str(cit.clause_id).lower()
+            clause_ok = (c_id in cit_id) or (cit_id in c_id)
+            if not (page_ok and clause_ok):
+                continue
+
+            norm_chunk = _norm_for_quote_check(str(ch["text"]))
+            # Allow either direct substring match or ellipsis-separated verbatim spans
+            segments = [
+                _norm_for_quote_check(seg)
+                for seg in re.split(r"\.{3,}|…", cit.quote)
+                if len(_norm_for_quote_check(seg)) >= 12
+            ]
+            exact_sub = norm_quote in norm_chunk
+            ellipsis_sub = bool(segments) and all(seg in norm_chunk for seg in segments)
+
+            # Fallback token overlap check (>=85% words present in target chunk) for minor OCR/hyphenation diffs
+            q_words = norm_quote.split()
+            ch_word_set = set(norm_chunk.split())
+            overlap_ratio = sum(1 for w in q_words if w in ch_word_set) / len(q_words) if q_words else 0.0
+
+            if exact_sub or ellipsis_sub or (len(q_words) >= 6 and overlap_ratio >= 0.88):
+                # Canonicalize doc_name and clause_id to exact indexed metadata
+                verified.append(
+                    CitationItem(
+                        doc_name=str(ch["doc_name"]),
+                        page_number=int(ch["page_number"]),
+                        clause_id=str(ch["clause_id"]),
+                        quote=cit.quote.strip(),
+                    )
+                )
+                break
+    return verified
+
+
 class LLMClient:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
@@ -209,16 +265,29 @@ class LLMClient:
             )
             try:
                 payload, source_tag = self._call_json(RAG_SYSTEM_PROMPT, user_prompt)
-                citations = [CitationItem.model_validate(c) for c in payload.get("citations", [])]
+                raw_citations = [CitationItem.model_validate(c) for c in payload.get("citations", [])]
+                verified_citations = verify_citations_against_chunks(raw_citations, retrieved_chunks)
                 refused = bool(payload.get("refused", False))
-                if not refused and not citations:
-                    # Enforce zero-citation refusal guardrail
-                    refused = True
+
+                if not refused and not verified_citations:
+                    # Programmatic anti-hallucination guardrail: block unverified or empty citations
+                    return RagAnswer(
+                        answer=(
+                            "Guardrail Refusal: The model response could not be verified verbatim against "
+                            "the retrieved SOP clauses, so the unverified answer was blocked."
+                        ),
+                        is_grounded=False,
+                        refused=True,
+                        citations=[],
+                        retrieved_chunks_count=len(retrieved_chunks),
+                        provider_used=f"{source_tag}+citation_guardrail_blocked",
+                    )
+
                 return RagAnswer(
                     answer=str(payload.get("answer", "")),
                     is_grounded=bool(payload.get("is_grounded", False)) and not refused,
                     refused=refused,
-                    citations=citations,
+                    citations=[] if refused else verified_citations,
                     retrieved_chunks_count=len(retrieved_chunks),
                     provider_used=source_tag,
                 )

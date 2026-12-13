@@ -1,4 +1,4 @@
 document_id,document_type,vendor_name,vendor_brn,po_number,issue_date,approval_ref,currency,line_no,item_code,description,unit,quantity,unit_price,line_total
-BID-B-KC-02,Quotation,Kowloon Civil & Steel Works Ltd,62348910,PO-2026-1001,2026-12-12,APR-ENG-2026-108,HKD,1,MAT-101,High-Yield Deformed Steel Bar Grade 500B,ton,40.0,6080.0,243200.0
-BID-B-KC-02,Quotation,Kowloon Civil & Steel Works Ltd,62348910,PO-2026-1001,2026-12-12,APR-ENG-2026-108,HKD,2,MAT-102,Ready-Mix Concrete Grade C40,m3,100.0,1030.0,103000.0
-BID-B-KC-02,Quotation,Kowloon Civil & Steel Works Ltd,62348910,PO-2026-1001,2026-12-12,APR-ENG-2026-108,HKD,3,SRV-101,Site Safety Scaffolding Inspection,lot,1.0,17600.0,17600.0
+BID-B-KC-02,Quotation,Kowloon Civil & Steel Works Ltd,62348910,PO-2026-1001,2026-12-13,TC-CFO-2026-108,HKD,1,MAT-101,High-Yield Deformed Steel Bar Grade 500B,ton,40.0,6080.0,243200.0
+BID-B-KC-02,Quotation,Kowloon Civil & Steel Works Ltd,62348910,PO-2026-1001,2026-12-13,TC-CFO-2026-108,HKD,2,MAT-102,Ready-Mix Concrete Grade C40,m3,100.0,1030.0,103000.0
+BID-B-KC-02,Quotation,Kowloon Civil & Steel Works Ltd,62348910,PO-2026-1001,2026-12-13,TC-CFO-2026-108,HKD,3,SRV-101,Site Safety Scaffolding Inspection,lot,1.0,17600.0,17600.0

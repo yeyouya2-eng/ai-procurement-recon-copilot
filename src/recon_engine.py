@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ class ReconRules:
 
     brn_threshold_hkd: float = 5000.0
     approval_threshold_hkd: float = 50000.0
+    cfo_threshold_hkd: float = 250000.0
     low_tol_pct: float = 5.0
     high_tol_pct: float = 15.0
     arithmetic_tol_hkd: float = 1.0
@@ -65,19 +68,27 @@ SELECT log_id, po_number, document_name, total_quoted, created_at
 FROM audit_logs
 WHERE LOWER(vendor_name) = LOWER(?)
   AND UPPER(decision) != 'REJECTED'
-  AND datetime(created_at) >= datetime('now', '-7 days')
+  AND datetime(created_at) >= datetime(?, '-7 days')
+  AND datetime(created_at) <= datetime(?, '+1 day')
 ORDER BY created_at DESC
 """
 
 
-def fetch_recent_vendor_orders(vendor_name: str, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
-    """Query recent non-rejected quotes from the same vendor to detect split-order circumvention."""
+def fetch_recent_vendor_orders(
+    vendor_name: str,
+    reference_date: str | None = None,
+    db_path: Path = DB_PATH,
+) -> list[dict[str, Any]]:
+    """Query recent non-rejected quotes within 7 days of the quote issue_date (or current date)."""
     if not vendor_name or not db_path.exists():
         return []
+    anchor = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if reference_date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", reference_date.strip()):
+        anchor = f"{reference_date.strip()} 23:59:59"
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
-        rows = conn.execute(SPLIT_ORDER_SQL_QUERY, (vendor_name.strip(),)).fetchall()
+        rows = conn.execute(SPLIT_ORDER_SQL_QUERY, (vendor_name.strip(), anchor, anchor)).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -160,7 +171,48 @@ def reconcile_quote(
             )
         )
 
-    if total_quoted > rules.approval_threshold_hkd and not quote.approval_ref:
+    if total_quoted > rules.cfo_threshold_hkd:
+        if not quote.approval_ref:
+            findings.append(
+                ReconFinding(
+                    finding_id=f"FND-{len(findings)+1:03d}",
+                    po_number=po_num or "MISSING",
+                    item_code="DOC-APPROVAL",
+                    description=f"Missing Tender Committee & CFO Approval Ref (> HK${rules.cfo_threshold_hkd:,.0f})",
+                    rule_code="MISSING_COMPLIANCE_FIELD",
+                    severity="HIGH",
+                    quoted_amount=total_quoted,
+                    budget_amount=total_budget,
+                    variance_amount=0.0,
+                    variance_pct=0.0,
+                    explanation=(
+                        f"Transaction ({total_quoted:,.2f} HKD) exceeds HK${rules.cfo_threshold_hkd:,.0f} "
+                        "Executive threshold without Tender Committee & CFO Pre-Approval Ref."
+                    ),
+                    sop_clause_ref="Clause 2.4 & Clause 3.2",
+                )
+            )
+        elif not competitive_bidding and not quote.approval_ref.upper().startswith(("TC-", "CFO-")):
+            findings.append(
+                ReconFinding(
+                    finding_id=f"FND-{len(findings)+1:03d}",
+                    po_number=po_num or "MISSING",
+                    item_code="DOC-CFO-GATE",
+                    description=f"Executive CFO & Tender Committee Countersignature Required (> HK${rules.cfo_threshold_hkd:,.0f})",
+                    rule_code="EXECUTIVE_SIGN_OFF_REQUIRED",
+                    severity="MEDIUM",
+                    quoted_amount=total_quoted,
+                    budget_amount=total_budget,
+                    variance_amount=0.0,
+                    variance_pct=0.0,
+                    explanation=(
+                        f"Total ({total_quoted:,.2f} HKD) exceeds HK${rules.cfo_threshold_hkd:,.0f}; "
+                        f"ref '{quote.approval_ref}' lacks 'TC-'/'CFO-' executive countersignature prefix."
+                    ),
+                    sop_clause_ref="Clause 2.4",
+                )
+            )
+    elif total_quoted > rules.approval_threshold_hkd and not quote.approval_ref:
         findings.append(
             ReconFinding(
                 finding_id=f"FND-{len(findings)+1:03d}",
@@ -203,7 +255,9 @@ def reconcile_quote(
 
     # --- 1b. Cross-Order Anti-Splitting Fraud Check (SOP Clause 5.3) ---
     if not competitive_bidding and total_quoted <= rules.approval_threshold_hkd and not quote.approval_ref:
-        recent_orders = fetch_recent_vendor_orders(quote.vendor_name, db_path=db_path)
+        recent_orders = fetch_recent_vendor_orders(
+            quote.vendor_name, reference_date=quote.issue_date, db_path=db_path
+        )
         prior_sum = round(sum(float(r["total_quoted"]) for r in recent_orders), 2)
         cumulative_total = round(prior_sum + total_quoted, 2)
         if recent_orders and cumulative_total > rules.approval_threshold_hkd:

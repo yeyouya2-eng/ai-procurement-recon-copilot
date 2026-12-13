@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -195,10 +196,16 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
         po_rows,
     )
 
+    now = datetime.now()
+    ts_d3 = (now - timedelta(days=3)).strftime("%Y-%m-%d 14:22:10")
+    ts_d2 = (now - timedelta(days=2)).strftime("%Y-%m-%d 17:05:44")
+    ts_d1_am = (now - timedelta(days=1)).strftime("%Y-%m-%d 11:30:02")
+    ts_d1_pm = (now - timedelta(days=1)).strftime("%Y-%m-%d 16:40:00")
+
     seeded_logs = [
         (
-            "LOG-20261209-001",
-            "BATCH-20261209-A",
+            "LOG-SEED-001",
+            "BATCH-SEED-A",
             "vendor_quote_nov_cleaning.pdf",
             "Metro Facility Services HK",
             "PO-2026-0988",
@@ -210,11 +217,11 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
             "APPROVED",
             "Yongyi YE (BA/QA)",
             "Verified against Q4 framework rate card; approved within tolerance.",
-            "2026-12-09 14:22:10",
+            ts_d3,
         ),
         (
-            "LOG-20261210-002",
-            "BATCH-20261210-B",
+            "LOG-SEED-002",
+            "BATCH-SEED-B",
             "subcon_cable_variation_v2.csv",
             "Kowloon Cable Works Ltd",
             "PO-2026-0994",
@@ -226,11 +233,11 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
             "REJECTED",
             "Yongyi YE (BA/QA)",
             "Rejected per SOP Clause 2.3 & 4.2; returned to vendor for revised breakdown.",
-            "2026-12-10 17:05:44",
+            ts_d2,
         ),
         (
-            "LOG-20261211-003",
-            "BATCH-20261211-C",
+            "LOG-SEED-003",
+            "BATCH-SEED-C",
             "cloud_backup_renewal_q4.pdf",
             "Apex Cloud Solutions HK Ltd",
             "PO-2026-0999",
@@ -242,11 +249,11 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
             "ESCALATED",
             "Yongyi YE (BA/QA)",
             "Escalated to Finance Controller for Clause 2.3 sign-off (>HK$50,000).",
-            "2026-12-11 11:30:02",
+            ts_d1_am,
         ),
         (
-            "LOG-20261211-004",
-            "BATCH-20261211-D",
+            "LOG-SEED-004",
+            "BATCH-SEED-D",
             "delta_monitors_batch1.csv",
             "Delta Office Supplies HK Ltd",
             "PO-2026-1004",
@@ -258,7 +265,7 @@ def init_sqlite_db(db_path: Path = DB_PATH) -> None:
             "APPROVED",
             "Yongyi YE (BA/QA)",
             "Initial workstation batch approved under Clause 2.2.",
-            "2026-12-11 16:40:00",
+            ts_d1_pm,
         ),
     ]
 
@@ -336,6 +343,8 @@ def _write_quote_pdf(
 
 def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
     samples_dir.mkdir(parents=True, exist_ok=True)
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    yest_str = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
 
     # 1. Clean passing quotation (PO-2026-1002)
     _write_quote_pdf(
@@ -345,7 +354,7 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
         vendor_name="Apex Cloud Solutions HK Ltd",
         vendor_brn="71234568",
         po_number="PO-2026-1002",
-        issue_date="2026-12-10",
+        issue_date=yest_str,
         approval_ref="APR-IT-2026-041",
         rows=[
             (1, "IT-201", "Enterprise SQL Warehouse Compute Node (Annual)", "unit", 2.0, 18000.0, 36000.0),
@@ -361,8 +370,8 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
         vendor_name="Harbour Steel & Engineering Co.",
         vendor_brn=None,  # Missing BRN compliance defect
         po_number="PO-2026-1001",
-        issue_date="2026-12-11",
-        approval_ref=None,  # Missing > HK$50,000 Finance Controller approval ref
+        issue_date=today_str,
+        approval_ref=None,  # Missing > HK$250,000 CFO / Tender Committee approval ref
         rows=[
             (1, "MAT-101", "High-Yield Deformed Steel Bar Grade 500B", "ton", 40.0, 7720.0, 308800.0),  # +24.5% vs budget
             (2, "MAT-102", "Ready-Mix Concrete Grade C40", "m3", 112.0, 1050.0, 117600.0),  # +12% qty mismatch
@@ -380,7 +389,7 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
                 "vendor_name": "Pacific MEP & Fit-out Ltd",
                 "vendor_brn": "68901234",
                 "po_number": "PO-2026-1003",
-                "issue_date": "2026-12-11",
+                "issue_date": yest_str,
                 "approval_ref": "APR-ADM-2026-019",
                 "currency": "HKD",
                 "line_no": 1,
@@ -397,7 +406,7 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
                 "vendor_name": "Pacific MEP & Fit-out Ltd",
                 "vendor_brn": "68901234",
                 "po_number": "PO-2026-1003",
-                "issue_date": "2026-12-11",
+                "issue_date": yest_str,
                 "approval_ref": "APR-ADM-2026-019",
                 "currency": "HKD",
                 "line_no": 2,
@@ -421,7 +430,7 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
                 "vendor_name": "Delta Office Supplies HK Ltd",
                 "vendor_brn": "74561239",
                 "po_number": "PO-2026-1004",
-                "issue_date": "2026-12-12",
+                "issue_date": today_str,
                 "approval_ref": "",
                 "currency": "HKD",
                 "line_no": 1,
@@ -439,23 +448,23 @@ def generate_sample_quotes(samples_dir: Path = SAMPLES_DIR) -> None:
     # 5. Three-Quote Competitive Bidding Pack for PO-2026-1001 (Multi-Vendor Bid Comparison)
     bid_a = pd.DataFrame(
         [
-            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 7720.0, "line_total": 308800.0},
-            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 112.0, "unit_price": 1050.0, "line_total": 117600.0},
-            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 3, "item_code": "SRV-101", "description": "Site Safety Scaffolding Inspection", "unit": "lot", "quantity": 1.0, "unit_price": 18000.0, "line_total": 18000.0},
-            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "", "currency": "HKD", "line_no": 4, "item_code": "SRV-999", "description": "Unapproved Weekend Crane Mobilization Fee", "unit": "lot", "quantity": 1.0, "unit_price": 28500.0, "line_total": 28500.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 7720.0, "line_total": 308800.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 112.0, "unit_price": 1050.0, "line_total": 117600.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "", "currency": "HKD", "line_no": 3, "item_code": "SRV-101", "description": "Site Safety Scaffolding Inspection", "unit": "lot", "quantity": 1.0, "unit_price": 18000.0, "line_total": 18000.0},
+            {"document_id": "BID-A-HS-01", "document_type": "Quotation", "vendor_name": "Harbour Steel & Engineering Co.", "vendor_brn": "", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "", "currency": "HKD", "line_no": 4, "item_code": "SRV-999", "description": "Unapproved Weekend Crane Mobilization Fee", "unit": "lot", "quantity": 1.0, "unit_price": 28500.0, "line_total": 28500.0},
         ]
     )
     bid_b = pd.DataFrame(
         [
-            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-108", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 6080.0, "line_total": 243200.0},
-            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-108", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 100.0, "unit_price": 1030.0, "line_total": 103000.0},
-            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-108", "currency": "HKD", "line_no": 3, "item_code": "SRV-101", "description": "Site Safety Scaffolding Inspection", "unit": "lot", "quantity": 1.0, "unit_price": 17600.0, "line_total": 17600.0},
+            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "TC-CFO-2026-108", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 6080.0, "line_total": 243200.0},
+            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "TC-CFO-2026-108", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 100.0, "unit_price": 1030.0, "line_total": 103000.0},
+            {"document_id": "BID-B-KC-02", "document_type": "Quotation", "vendor_name": "Kowloon Civil & Steel Works Ltd", "vendor_brn": "62348910", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "TC-CFO-2026-108", "currency": "HKD", "line_no": 3, "item_code": "SRV-101", "description": "Site Safety Scaffolding Inspection", "unit": "lot", "quantity": 1.0, "unit_price": 17600.0, "line_total": 17600.0},
         ]
     )
     bid_c = pd.DataFrame(
         [
-            {"document_id": "BID-C-VG-03", "document_type": "Quotation", "vendor_name": "Victoria Harbour Builders Ltd", "vendor_brn": "69112233", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-109", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 6350.0, "line_total": 254000.0},
-            {"document_id": "BID-C-VG-03", "document_type": "Quotation", "vendor_name": "Victoria Harbour Builders Ltd", "vendor_brn": "69112233", "po_number": "PO-2026-1001", "issue_date": "2026-12-12", "approval_ref": "APR-ENG-2026-109", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 100.0, "unit_price": 1150.0, "line_total": 115000.0},
+            {"document_id": "BID-C-VG-03", "document_type": "Quotation", "vendor_name": "Victoria Harbour Builders Ltd", "vendor_brn": "69112233", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "TC-CFO-2026-109", "currency": "HKD", "line_no": 1, "item_code": "MAT-101", "description": "High-Yield Deformed Steel Bar Grade 500B", "unit": "ton", "quantity": 40.0, "unit_price": 6350.0, "line_total": 254000.0},
+            {"document_id": "BID-C-VG-03", "document_type": "Quotation", "vendor_name": "Victoria Harbour Builders Ltd", "vendor_brn": "69112233", "po_number": "PO-2026-1001", "issue_date": today_str, "approval_ref": "TC-CFO-2026-109", "currency": "HKD", "line_no": 2, "item_code": "MAT-102", "description": "Ready-Mix Concrete Grade C40", "unit": "m3", "quantity": 100.0, "unit_price": 1150.0, "line_total": 115000.0},
             # Intentionally omits SRV-101 to demonstrate Missing Scope detection!
         ]
     )

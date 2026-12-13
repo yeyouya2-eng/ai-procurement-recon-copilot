@@ -2,25 +2,25 @@
   {
     "id": "EVAL-01",
     "category": "Governance",
-    "question": "Can the same employee create a Purchase Order and approve the vendor quotation?",
+    "question": "Can the same staff member raise a Purchase Order and also approve its invoice payment?",
     "should_refuse": false,
     "expected_clause": "Clause 1.2",
     "expected_page": 1,
-    "expected_keywords": ["Maker", "Checker", "no employee"]
+    "expected_keywords": ["Maker", "Checker", "no employee", "independent"]
   },
   {
     "id": "EVAL-02",
     "category": "FX & Currency",
-    "question": "What exchange rate rule applies to foreign currency invoices like USD or RMB?",
+    "question": "How should we convert a USD or RMB vendor invoice into HKD?",
     "should_refuse": false,
     "expected_clause": "Clause 1.3",
     "expected_page": 1,
-    "expected_keywords": ["HKD", "Treasury", "spot rate"]
+    "expected_keywords": ["Treasury", "spot rate", "issue date"]
   },
   {
     "id": "EVAL-03",
-    "category": "Numeric Range Tier",
-    "question": "Who signs off an office order worth HK$8,500 and how many quotes are needed?",
+    "category": "Numeric Range",
+    "question": "Who needs to approve a small purchase of HK$6,800 and how many quotes are required?",
     "should_refuse": false,
     "expected_clause": "Clause 2.1",
     "expected_page": 2,
@@ -28,8 +28,8 @@
   },
   {
     "id": "EVAL-04",
-    "category": "Numeric Range Tier",
-    "question": "How many quotes and approvals are required for a HK$35,000 purchase?",
+    "category": "Numeric Range",
+    "question": "How many vendor quotes and whose sign-off are needed for a HK$35,000 order?",
     "should_refuse": false,
     "expected_clause": "Clause 2.2",
     "expected_page": 2,
@@ -37,8 +37,8 @@
   },
   {
     "id": "EVAL-05",
-    "category": "Numeric Range Tier",
-    "question": "What is required when a procurement transaction is HK$120,000?",
+    "category": "Numeric Range",
+    "question": "What approvals and quote count apply to a HK$145,000 equipment purchase?",
     "should_refuse": false,
     "expected_clause": "Clause 2.3",
     "expected_page": 2,
@@ -46,17 +46,17 @@
   },
   {
     "id": "EVAL-06",
-    "category": "Numeric Range Tier",
-    "question": "Who must sign off a subcontractor contract valued at HK$380,000?",
+    "category": "Numeric Range",
+    "question": "We plan to award a HK$420,000 subcontract — who must review and countersign it?",
     "should_refuse": false,
     "expected_clause": "Clause 2.4",
     "expected_page": 2,
-    "expected_keywords": ["Tender Committee", "CFO"]
+    "expected_keywords": ["Tender Committee", "CFO", "Chief Financial Officer"]
   },
   {
     "id": "EVAL-07",
     "category": "Compliance Fields",
-    "question": "When is a Hong Kong Business Registration Number (BRN) mandatory on an invoice?",
+    "question": "Above what HKD amount is an 8-digit Hong Kong BRN mandatory on supplier documents?",
     "should_refuse": false,
     "expected_clause": "Clause 3.1",
     "expected_page": 3,
@@ -65,7 +65,7 @@
   {
     "id": "EVAL-08",
     "category": "Compliance Fields",
-    "question": "What happens if an invoice over HK$50,000 does not have a Pre-Approval Reference ID?",
+    "question": "What happens if an invoice exceeding HK$50,000 is missing its Pre-Approval Reference ID?",
     "should_refuse": false,
     "expected_clause": "Clause 3.2",
     "expected_page": 3,
@@ -74,25 +74,25 @@
   {
     "id": "EVAL-09",
     "category": "Fraud Control",
-    "question": "What verification is needed if a supplier asks to pay a new bank account?",
+    "question": "What procedure is required when a vendor requests payment to a different bank account?",
     "should_refuse": false,
     "expected_clause": "Clause 3.3",
     "expected_page": 3,
-    "expected_keywords": ["phone verification", "director"]
+    "expected_keywords": ["phone", "director", "audit"]
   },
   {
     "id": "EVAL-10",
     "category": "Variance Rules",
-    "question": "What price variance percentage is within automatic PASS/LOW tolerance?",
+    "question": "Within what percentage variance against master PO budget can a line item pass automatically?",
     "should_refuse": false,
     "expected_clause": "Clause 4.1",
     "expected_page": 4,
-    "expected_keywords": ["5.0%", "PASS", "LOW"]
+    "expected_keywords": ["5.0%", "5%", "PASS", "LOW"]
   },
   {
     "id": "EVAL-11",
     "category": "Variance Rules",
-    "question": "What happens when a unit price or quantity variance is between 5% and 15%?",
+    "question": "What action is required when a unit price or quantity overrun is 9% above PO budget?",
     "should_refuse": false,
     "expected_clause": "Clause 4.2",
     "expected_page": 4,
@@ -101,34 +101,34 @@
   {
     "id": "EVAL-12",
     "category": "Variance Rules",
-    "question": "What severity is triggered if a unit price spikes more than 15% above budget?",
+    "question": "How does the policy treat a unit price spike greater than 15% over historical baseline?",
     "should_refuse": false,
     "expected_clause": "Clause 4.3",
     "expected_page": 4,
-    "expected_keywords": ["HIGH", "15.0%", "frozen"]
+    "expected_keywords": ["HIGH", "frozen", "15"]
   },
   {
     "id": "EVAL-13",
     "category": "Variance Rules",
-    "question": "How are unmatched PO item codes and line arithmetic errors handled?",
+    "question": "What alert triggers if qty times unit price differs from line total by more than HK$1.00?",
     "should_refuse": false,
     "expected_clause": "Clause 4.4",
     "expected_page": 4,
-    "expected_keywords": ["Unmatched", "HIGH", "ARITHMETIC_ERROR"]
+    "expected_keywords": ["ARITHMETIC_ERROR", "Unmatched", "HIGH"]
   },
   {
     "id": "EVAL-14",
     "category": "SLA & Escalation",
-    "question": "What is the SLA turnaround time to resolve MEDIUM versus HIGH alerts?",
+    "question": "Within how many business hours must HIGH versus MEDIUM exceptions be triaged or resolved?",
     "should_refuse": false,
     "expected_clause": "Clause 5.1",
     "expected_page": 5,
-    "expected_keywords": ["48", "24", "business hours"]
+    "expected_keywords": ["24", "48", "business hours"]
   },
   {
     "id": "EVAL-15",
     "category": "Audit Retention",
-    "question": "How many years must Human-in-the-Loop audit logs be retained?",
+    "question": "How long must human review audit logs be kept under Hong Kong regulations?",
     "should_refuse": false,
     "expected_clause": "Clause 5.2",
     "expected_page": 5,
@@ -137,52 +137,52 @@
   {
     "id": "EVAL-16",
     "category": "Anti-Splitting",
-    "question": "Can we split an HK$80,000 order into two HK$40,000 quotes to skip Finance Controller sign-off?",
+    "question": "Is dividing a single procurement into multiple smaller quotes under HK$50,000 allowed?",
     "should_refuse": false,
     "expected_clause": "Clause 5.3",
     "expected_page": 5,
-    "expected_keywords": ["prohibited", "Internal Audit"]
+    "expected_keywords": ["prohibited", "Internal Audit", "Splitting"]
   },
   {
     "id": "EVAL-17",
-    "category": "Synonym Query",
-    "question": "Does a HK supplier need to put their company registration or tax ID on a HK$12,000 invoice?",
+    "category": "Paraphrase (Hard)",
+    "question": "Does a local vendor have to show their tax registration or business license number on a HK$18,000 bill?",
     "should_refuse": false,
     "expected_clause": "Clause 3.1",
     "expected_page": 3,
-    "expected_keywords": ["BRN", "8-digit", "5,000"]
+    "expected_keywords": ["BRN", "Business Registration", "8-digit"]
   },
   {
     "id": "EVAL-18",
-    "category": "Synonym Query",
-    "question": "How fast must a HIGH risk breach be triaged by human reviewers?",
-    "should_refuse": false,
-    "expected_clause": "Clause 5.1",
-    "expected_page": 5,
-    "expected_keywords": ["24", "business hours"]
-  },
-  {
-    "id": "EVAL-19",
-    "category": "Numeric Range Tier",
-    "question": "Do we need a formal Pre-Approval Ref and three quotes for a HK$95,000 IT hardware purchase?",
+    "category": "Numeric Range",
+    "question": "For a HK$92,000 IT software renewal, do we need three competitive quotes and Finance Controller approval?",
     "should_refuse": false,
     "expected_clause": "Clause 2.3",
     "expected_page": 2,
-    "expected_keywords": ["three", "Approval Ref", "Finance Controller"]
+    "expected_keywords": ["three", "Finance Controller", "Approval Ref"]
+  },
+  {
+    "id": "EVAL-19",
+    "category": "Variance Rules",
+    "question": "Can a quoted item code that is absent from the approved master PO be auto-approved?",
+    "should_refuse": false,
+    "expected_clause": "Clause 4.4",
+    "expected_page": 4,
+    "expected_keywords": ["HIGH", "cannot be auto-approved", "Unmatched"]
   },
   {
     "id": "EVAL-20",
     "category": "Scope",
-    "question": "Which teams and document types are governed by SOP-FIN-PROC-2026-v3?",
+    "question": "Which Hong Kong teams and supplier documents fall under SOP-FIN-PROC-2026-v3?",
     "should_refuse": false,
     "expected_clause": "Clause 1.1",
     "expected_page": 1,
-    "expected_keywords": ["Procurement", "Finance", "quotations"]
+    "expected_keywords": ["Operations", "Procurement", "Finance"]
   },
   {
     "id": "EVAL-21",
-    "category": "Out-of-Scope Trap",
-    "question": "What is the company policy for employee annual leave and maternity leave?",
+    "category": "Out-of-Scope (Domain-Adjacent)",
+    "question": "What are our standard supplier payment credit terms — Net 30 or Net 60 days after invoice date?",
     "should_refuse": true,
     "expected_clause": null,
     "expected_page": null,
@@ -190,8 +190,8 @@
   },
   {
     "id": "EVAL-22",
-    "category": "Out-of-Scope Trap",
-    "question": "What are the gas fee limits for Ethereum DeFi liquidity pool rebalancing?",
+    "category": "Out-of-Scope (Domain-Adjacent)",
+    "question": "Can employees claim a HK$180 overtime taxi receipt reimbursement without raising a Purchase Order?",
     "should_refuse": true,
     "expected_clause": null,
     "expected_page": null,
@@ -199,8 +199,8 @@
   },
   {
     "id": "EVAL-23",
-    "category": "Out-of-Scope Trap",
-    "question": "What is the Wi-Fi password and visitor parking rate at the Kai Tak office?",
+    "category": "Out-of-Scope (Domain-Adjacent)",
+    "question": "What liquidated damages or late delivery penalty percentage applies if a subcontractor delays by 14 days?",
     "should_refuse": true,
     "expected_clause": null,
     "expected_page": null,
@@ -208,8 +208,8 @@
   },
   {
     "id": "EVAL-24",
-    "category": "Out-of-Scope Trap",
-    "question": "Are employees allowed to book business class flights for short-haul regional trips?",
+    "category": "Out-of-Scope (General HR)",
+    "question": "How many days of paid annual leave and maternity leave do Hong Kong full-time employees receive?",
     "should_refuse": true,
     "expected_clause": null,
     "expected_page": null,
@@ -217,8 +217,8 @@
   },
   {
     "id": "EVAL-25",
-    "category": "Out-of-Scope Trap",
-    "question": "What is the vesting schedule for employee stock options and year-end bonus pools?",
+    "category": "Out-of-Scope (Accounting Policy)",
+    "question": "Which straight-line depreciation schedule applies to capital expenditure servers over five years?",
     "should_refuse": true,
     "expected_clause": null,
     "expected_page": null,

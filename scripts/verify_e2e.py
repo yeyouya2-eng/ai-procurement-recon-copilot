@@ -134,6 +134,62 @@ def main() -> None:
     assert "Subject:" in memo_txt and "PO-2026-1001" in memo_txt
     print(f"[OK] Business Memo Drafter verified ({memo_src})")
 
+    # 9. Clause 2.4 (>HK$250k Executive CFO / Tender Committee Sign-off) check
+    from src.models import ExtractedQuote, QuoteLineItem
+
+    q_exec = ExtractedQuote(
+        document_id="QT-EXEC-01",
+        vendor_name="Harbour Steel & Engineering Co.",
+        vendor_brn="71234568",
+        po_number="PO-2026-1001",
+        issue_date="2027-05-20",
+        approval_ref="APR-DEPT-001",  # Missing TC-/CFO- prefix despite >250k
+        line_items=[
+            QuoteLineItem(
+                line_no=1,
+                item_code="MAT-101",
+                description="High-Yield Deformed Steel Bar Grade 500B",
+                unit="ton",
+                quantity=40.0,
+                unit_price=6200.0,
+                line_total=248000.0,
+            ),
+            QuoteLineItem(
+                line_no=2,
+                item_code="SRV-101",
+                description="Site Safety Scaffolding Inspection",
+                unit="lot",
+                quantity=1.0,
+                unit_price=18000.0,
+                line_total=18000.0,
+            ),
+        ],
+    )
+    res_exec = reconcile_quote(q_exec, "exec_test.pdf")
+    exec_rules = {f.rule_code for f in res_exec.findings}
+    assert "EXECUTIVE_SIGN_OFF_REQUIRED" in exec_rules, f"Expected Clause 2.4 check, got {exec_rules}"
+    print("[OK] SOP Clause 2.4 (>HK$250k CFO/Tender Committee gate) verified!")
+
+    # 10. Programmatic Verbatim Citation Verifier & Unseen Custom SOP Interval Extraction
+    from src.llm_client import verify_citations_against_chunks
+    from src.models import CitationItem
+    from src.rag_engine import HybridSopRag, extract_currency_ranges
+
+    unseen_ranges = extract_currency_ranges(
+        "Orders from USD 5,000 to USD 25,000 need lead approval; contracts exceeding $25k require director sign-off."
+    )
+    assert (5000.0, 25000.0) in unseen_ranges and any(lo > 25000 for lo, _ in unseen_ranges), f"Bad ranges: {unseen_ranges}"
+    rag = HybridSopRag()
+    sample_chunk = rag.chunks[0]
+    fake_cit = CitationItem(
+        doc_name=sample_chunk["doc_name"],
+        page_number=sample_chunk["page_number"],
+        clause_id=sample_chunk["clause_id"],
+        quote="Fabricated quote text that does not appear anywhere in the SOP.",
+    )
+    assert len(verify_citations_against_chunks([fake_cit], [sample_chunk])) == 0
+    print("[OK] Generic interval extractor & programmatic citation guardrail verified!")
+
 
 if __name__ == "__main__":
     main()

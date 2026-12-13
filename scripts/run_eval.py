@@ -1,9 +1,10 @@
-"""Automated RAG A/B evaluation comparing v1 Baseline vs v2 Numeric-Tier Enriched retrieval across 25 cases."""
+"""Automated RAG A/B evaluation comparing v1 Lexical Baseline vs v2 Interval-Aware retrieval across 25 cases."""
 
 from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -36,6 +37,9 @@ def run_evaluation(
     correct_refusals = 0
     false_refusals = 0
     hallucinations = 0
+    live_llm_calls = 0
+    fallback_calls = 0
+    guardrail_pre_refusals = 0
 
     for case in cases:
         ans, retrieved = rag.ask(
@@ -44,6 +48,15 @@ def run_evaluation(
             top_k=3,
             enable_v2_enrichment=enable_v2_enrichment,
         )
+        p_used = ans.provider_used
+        if "extractive_fallback" in p_used:
+            fallback_calls += 1
+        elif p_used == "guardrail_refusal":
+            guardrail_pre_refusals += 1
+        elif p_used.startswith(("gemini:", "deepseek:", "openai:")):
+            live_llm_calls += 1
+            time.sleep(0.35)
+
         should_refuse = bool(case["should_refuse"])
 
         if should_refuse:
@@ -61,6 +74,7 @@ def run_evaluation(
                     "type": "Out-of-Scope (Refusal)",
                     "passed": passed,
                     "refused": ans.refused,
+                    "provider": p_used,
                     "top_score": retrieved[0]["score"] if retrieved else 0.0,
                 }
             )
@@ -95,17 +109,21 @@ def run_evaluation(
                     "passed": hit and cite_ok and kw_ok and not ans.refused,
                     "expected": f"{case['expected_clause']} (p.{case['expected_page']})",
                     "cited": [f"{c.clause_id} (p.{c.page_number})" for c in ans.citations],
+                    "provider": p_used,
                     "top_score": retrieved[0]["score"] if retrieved else 0.0,
                 }
             )
 
     total = len(cases)
     return {
-        "version": "v2_enriched" if enable_v2_enrichment else "v1_baseline",
+        "version": "v2_interval_aware" if enable_v2_enrichment else "v1_lexical_baseline",
         "provider_mode": config.provider if config.active_api_key() else "demo_extractive",
         "total_cases": total,
         "answerable_cases": answerable_total,
         "refusable_cases": refusable_total,
+        "live_llm_calls": live_llm_calls,
+        "fallback_calls": fallback_calls,
+        "guardrail_pre_refusals": guardrail_pre_refusals,
         "retrieval_hit_at_3_pct": round(100.0 * retrieval_hits / answerable_total, 1) if answerable_total else 0.0,
         "citation_clause_page_accuracy_pct": round(100.0 * citation_exact_matches / answerable_total, 1) if answerable_total else 0.0,
         "answer_keyword_pass_pct": round(100.0 * keyword_passes / answerable_total, 1) if answerable_total else 0.0,
@@ -117,7 +135,7 @@ def run_evaluation(
 
 
 def run_ab_evaluation(provider_override: str | None = None, save_snapshot: bool = True) -> dict:
-    """Run both v1 Baseline and v2 Enriched RAG pipelines on the 25-case benchmark."""
+    """Run both v1 Lexical Baseline and v2 Interval-Aware RAG pipelines on the 25-case benchmark."""
     v1 = run_evaluation(provider_override=provider_override, enable_v2_enrichment=False)
     v2 = run_evaluation(provider_override=provider_override, enable_v2_enrichment=True)
     report = {
