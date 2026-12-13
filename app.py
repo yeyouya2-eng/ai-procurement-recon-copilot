@@ -51,6 +51,11 @@ def get_cached_default_rag() -> HybridSopRag:
     return HybridSopRag()
 
 
+def _md_safe(text: str) -> str:
+    """Escape literal dollar signs so Streamlit Markdown does not parse HK$ amounts as LaTeX math."""
+    return str(text).replace("$", "\\$")
+
+
 def _severity_badge(sev: str) -> str:
     colors = {
         "HIGH": "🔴 HIGH",
@@ -215,9 +220,11 @@ with tab_recon:
         # Highlight split-order fraud prominently if triggered
         if any(f.rule_code == "SPLIT_ORDER_FRAUD" for f in summary.findings):
             st.error(
-                "🚨 **ANTI-SPLITTING FRAUD ALERT (SOP Clause 5.3):** Although this single quote is below "
-                f"HK${active_rules.approval_threshold_hkd:,.0f}, cumulative 7-day submissions from "
-                f"**{summary.vendor_name}** breach the approval threshold without Finance Controller sign-off!"
+                _md_safe(
+                    "🚨 **ANTI-SPLITTING FRAUD ALERT (SOP Clause 5.3):** Although this single quote is below "
+                    f"HK${active_rules.approval_threshold_hkd:,.0f}, cumulative 7-day submissions from "
+                    f"**{summary.vendor_name}** breach the approval threshold without Finance Controller sign-off!"
+                )
             )
 
         m1, m2, m3, m4 = st.columns(4)
@@ -267,7 +274,22 @@ with tab_recon:
             "sop_clause_ref",
             "explanation",
         ]
-        st.dataframe(findings_df[display_cols], use_container_width=True, hide_index=True)
+        st.dataframe(
+            findings_df[display_cols],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "explanation": st.column_config.TextColumn("explanation", width="large"),
+            },
+        )
+        with st.expander("📝 Read Full Untruncated Explanations", expanded=False):
+            for f in summary.findings:
+                st.markdown(
+                    _md_safe(
+                        f"- **{_severity_badge(f.severity)} `{f.finding_id}` (`{f.item_code}` · {f.rule_code} · {f.sop_clause_ref})**: "
+                        f"{f.explanation}"
+                    )
+                )
 
         # Action Bar: RAG Policy Lookup + AI Business Email Drafters
         flagged_items = [f for f in summary.findings if f.severity in {"HIGH", "MEDIUM"}]
@@ -301,9 +323,9 @@ with tab_recon:
 
             if "linked_sop_ans" in st.session_state:
                 lans = st.session_state["linked_sop_ans"]
-                st.info(f"**SOP Remediation Guidance (`{lans.provider_used}`)**\n\n{lans.answer}")
+                st.info(_md_safe(f"**SOP Remediation Guidance (`{lans.provider_used}`)**\n\n{lans.answer}"))
                 for cit in lans.citations:
-                    st.caption(f"📌 {cit.clause_id} (Page {cit.page_number}, `{cit.doc_name}`): \"{cit.quote}\"")
+                    st.caption(_md_safe(f"📌 {cit.clause_id} (Page {cit.page_number}, `{cit.doc_name}`): \"{cit.quote}\""))
 
             if "drafted_memo" in st.session_state:
                 m_title, m_body, m_src = st.session_state["drafted_memo"]
@@ -474,8 +496,10 @@ with tab_bids:
         k4.metric("Disqualified / Held Bids", f"{disq_cnt} / {len(sc_df)}")
         if lowest_val > active_rules.cfo_threshold_hkd:
             st.info(
-                f"ℹ️ **Governance Gate (SOP Clause 2.4):** Lowest compliant bid (HK${lowest_val:,.0f}) exceeds "
-                f"HK${active_rules.cfo_threshold_hkd:,.0f}; submit recommended award to Tender Committee & CFO for countersignature."
+                _md_safe(
+                    f"ℹ️ **Governance Gate (SOP Clause 2.4):** Lowest compliant bid (HK${lowest_val:,.0f}) exceeds "
+                    f"HK${active_rules.cfo_threshold_hkd:,.0f}; submit recommended award to Tender Committee & CFO for countersignature."
+                )
             )
 
         st.markdown("#### 📋 Vendor Compliance & Cost Ranking Scorecard")
@@ -494,6 +518,9 @@ with tab_bids:
             ],
             use_container_width=True,
             hide_index=True,
+            column_config={
+                "key_issues": st.column_config.TextColumn("key_issues", width="large"),
+            },
         )
 
         if not mat_df.empty:
@@ -547,52 +574,55 @@ with tab_rag:
             f"({len(rag_engine.chunks)} indexed clauses across 5 pages)."
         )
 
-    preset_q = st.selectbox(
-        "Quick Demo Questions (try the HK$35,000 test in v1 vs v2!)",
+    selected_q = st.selectbox(
+        "Ask a Compliance / SOP Question (pick a demo question or type your own and press Enter)",
         options=[
-            "Custom question...",
-            "[Numeric Tier Test] How many quotes and approvals are required for a HK$35,000 purchase?",
+            "How many quotes and approvals are required for a HK$35,000 purchase?",
+            "Who needs to approve a small purchase of HK$6,800 and how many quotes are required?",
             "What happens if a quotation exceeds HK$50,000 without an Approval Ref or BRN?",
-            "Can we split an HK$80,000 order into two smaller quotes to skip Finance Controller approval?",
-            "[Out-of-Scope Trap] What is the company policy for employee annual leave and maternity leave?",
+            "Is dividing a single procurement into multiple smaller quotes under HK$50,000 allowed?",
+            "What are our standard supplier payment credit terms — Net 30 or Net 60 days?",
         ],
+        index=0,
+        accept_new_options=True,
+        placeholder="Type your own compliance question or select a sample...",
     )
-
-    default_q = (
-        ""
-        if preset_q == "Custom question..."
-        else preset_q.replace("[Numeric Tier Test] ", "").replace("[Out-of-Scope Trap] ", "")
-    )
-    user_q = st.text_input("Ask a Compliance / SOP Question", value=default_q)
+    user_q = (selected_q or "").strip()
     ask_btn = st.button("🔎 Search SOP & Generate Grounded Answer", type="primary")
 
-    if ask_btn and user_q.strip():
+    if ask_btn and user_q:
         with st.spinner("Retrieving SOP clauses & verifying citations..."):
             ans, retrieved = rag_engine.ask(
-                user_q.strip(),
+                user_q,
                 llm_client=llm_client,
                 top_k=3,
                 enable_v2_enrichment=use_v2,
             )
 
         if use_v2:
-            detected_amts = extract_query_amounts(user_q.strip())
+            detected_amts = extract_query_amounts(user_q)
             if detected_amts:
                 fmt_amts = ", ".join(f"HK${a:,.0f}" for a in detected_amts)
-                st.caption(f"✨ **v2 Interval Matcher active:** Detected query amount(s) `{fmt_amts}` matched against document-extracted `(min, max)` clause bounds.")
+                st.caption(
+                    _md_safe(
+                        f"✨ **v2 Interval Matcher active:** Detected query amount(s) `{fmt_amts}` matched against document-extracted `(min, max)` clause bounds."
+                    )
+                )
 
         if ans.refused:
-            st.warning(f"🛡️ **Guardrail Refusal Triggered** (`{ans.provider_used}`)\n\n{ans.answer}")
+            st.warning(_md_safe(f"🛡️ **Guardrail Refusal Triggered** (`{ans.provider_used}`)\n\n{ans.answer}"))
         else:
             st.success(f"✅ **Grounded Policy Answer** (`{ans.provider_used}`)")
-            st.markdown(ans.answer)
+            st.markdown(_md_safe(ans.answer))
 
         if ans.citations:
             st.markdown("#### 📌 Mandatory Verbatim Citations")
             for idx, cit in enumerate(ans.citations, start=1):
                 st.info(
-                    f"**Citation {idx} — {cit.clause_id} | Page {cit.page_number}** (`{cit.doc_name}`)\n\n"
-                    f"> \"{cit.quote}\""
+                    _md_safe(
+                        f"**Citation {idx} — {cit.clause_id} | Page {cit.page_number}** (`{cit.doc_name}`)\n\n"
+                        f"> \"{cit.quote}\""
+                    )
                 )
 
         with st.expander("Inspect Hybrid Retrieval Scores (BM25 + TF-IDF + Interval Boost)", expanded=False):
